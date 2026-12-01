@@ -57,7 +57,8 @@ export interface ParkingEvent {
 
 export interface Spot {
   id: number;
-  ocupada: boolean;
+  /** null = estado desconhecido (a placa não encontra o sensor da vaga). */
+  ocupada: boolean | null;
   campo_gauss: number | null;
   atualizado_em: string;
   ultima_leitura_em: string | null;

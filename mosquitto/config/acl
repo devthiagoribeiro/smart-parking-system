@@ -1,0 +1,7 @@
+# Backend: le e escreve tudo do app
+user plataforma
+topic readwrite estacionamento/#
+
+# Placas: usuario MQTT = serial (%u). Cada uma so publica nos proprios topicos.
+pattern write estacionamento/%u/vaga/+
+pattern write estacionamento/%u/status

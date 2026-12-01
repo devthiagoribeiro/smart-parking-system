@@ -14,6 +14,7 @@ from .database import (
     get_plate,
     init_db,
     InsufficientBalanceError,
+    list_devices,
     list_events,
     list_notifications,
     list_plates,
@@ -27,6 +28,7 @@ from .database import (
     update_spot,
 )
 from .schemas import BalanceAdd, normalize_plate, PlateCreate, SpotUpdate
+from . import mqtt_ingestor
 from license_plate_service.services.plate_service import process_image
 
 
@@ -67,6 +69,12 @@ app.add_middleware(
 @app.on_event("startup")
 def startup():
     init_db()
+    mqtt_ingestor.start()
+
+
+@app.on_event("shutdown")
+def shutdown():
+    mqtt_ingestor.stop()
 
 
 @app.get("/health")
@@ -252,3 +260,9 @@ def update_spot_route(spot_id: int, spot_data: SpotUpdate):
     if spot is None:
         raise HTTPException(status_code=404, detail="Vaga não encontrada.")
     return spot
+
+
+@app.get("/devices")
+def devices_route():
+    """Placas MQTT: online/offline (Last Will) e último contato."""
+    return list_devices()

@@ -27,6 +27,10 @@ cmake-build-*/
 sdkconfig.old
 sdkconfig.*.old
 
+# --- Credenciais locais (Wi-Fi e MQTT) ---
+# Modelo versionado: main/credentials.example.h
+main/credentials.h
+
 # --- Componentes baixados pelo Component Manager ---
 managed_components/
 dependencies.lock.bak

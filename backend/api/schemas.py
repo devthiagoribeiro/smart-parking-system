@@ -33,7 +33,11 @@ class BalanceAdd(BaseModel):
 
 
 class SpotUpdate(BaseModel):
-    ocupada: bool
+    # Obrigatório, mas aceita null: a placa publica null quando a vaga está
+    # sem sensor (estado desconhecido, mostrado como "-").
+    ocupada: Optional[bool] = Field(
+        description="true/false, ou null se o sensor da vaga não responde.",
+    )
     campo_gauss: Optional[float] = Field(
         default=None,
         description="|Δ campo| medido pelo magnetômetro, em Gauss (opcional).",

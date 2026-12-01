@@ -61,7 +61,7 @@ function SpotsSimulator() {
           <button
             type="button"
             role="switch"
-            aria-checked={spot.ocupada}
+            aria-checked={spot.ocupada === true}
             aria-label={`Vaga ${spot.id} ocupada`}
             className={local.switch}
             disabled={busy === spot.id}

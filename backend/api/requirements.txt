@@ -94,3 +94,4 @@ fastapi==0.163.1
 uvicorn==0.54.0
 psycopg[binary]==3.3.9
 python-multipart==0.0.34
+paho-mqtt==2.1.0

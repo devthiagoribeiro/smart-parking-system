@@ -165,6 +165,21 @@ def init_db():
                 """,
                 (SPOT_COUNT,),
             )
+            # NULL = estado desconhecido (sensor da vaga não responde).
+            # Bancos criados antes disso tinham NOT NULL.
+            cursor.execute("ALTER TABLE vagas ALTER COLUMN ocupada DROP NOT NULL")
+            # Placas IoT que falam MQTT (serial = usuário MQTT). Preenchida
+            # pelo ingestor a partir do tópico <app>/<serial>/status.
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS dispositivos (
+                    serial VARCHAR(64) PRIMARY KEY,
+                    online BOOLEAN NOT NULL DEFAULT FALSE,
+                    ultimo_contato TIMESTAMP,
+                    atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+                """
+            )
 
 
 def _money(value):
@@ -637,7 +652,8 @@ def update_spot(spot_id, occupied, field_gauss=None):
 
     ``atualizado_em`` só muda quando o estado muda, para o painel mostrar
     há quanto tempo a vaga está livre/ocupada. ``ultima_leitura_em`` muda a
-    cada chamada e indica se o sensor está se comunicando.
+    cada chamada e indica se a placa está se comunicando.
+    ``occupied=None`` = estado desconhecido (a placa não acha o sensor).
     """
     with connect() as connection:
         with connection.cursor() as cursor:
@@ -658,6 +674,54 @@ def update_spot(spot_id, occupied, field_gauss=None):
             row = cursor.fetchone()
 
     return _spot_row(row) if row else None
+
+
+# --------------------------------------------------------------------------
+# Dispositivos (placas MQTT)
+# --------------------------------------------------------------------------
+
+DEVICE_COLUMNS = f"""
+    serial, online,
+    {AWARE.format(col="ultimo_contato")} AS ultimo_contato,
+    {AWARE.format(col="atualizado_em")} AS atualizado_em
+"""
+
+
+def set_device_status(serial, online, touch_contact=True):
+    """Grava online/offline de uma placa.
+
+    ``touch_contact=False`` para o ``offline`` do Last Will: quem publica é o
+    broker, depois que a placa já sumiu, então não é um contato dela.
+    """
+    with connect() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO dispositivos (serial, online, ultimo_contato)
+                VALUES (%(serial)s, %(online)s,
+                        CASE WHEN %(touch)s THEN LOCALTIMESTAMP END)
+                ON CONFLICT (serial) DO UPDATE SET
+                    online = EXCLUDED.online,
+                    ultimo_contato = COALESCE(EXCLUDED.ultimo_contato,
+                                              dispositivos.ultimo_contato),
+                    atualizado_em = LOCALTIMESTAMP
+                """,
+                {"serial": serial, "online": online, "touch": touch_contact},
+            )
+
+
+def touch_device(serial):
+    """Registra contato de uma placa (qualquer mensagem válida dela)."""
+    set_device_status(serial, True)
+
+
+def list_devices():
+    with connect() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"SELECT {DEVICE_COLUMNS} FROM dispositivos ORDER BY serial"
+            )
+            return cursor.fetchall()
 
 
 # --------------------------------------------------------------------------
