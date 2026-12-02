@@ -14,7 +14,7 @@ DATABASE_URL = os.getenv(
 RECOGNIZED_PLATE_INITIAL_BALANCE = float(
     os.getenv("RECOGNIZED_PLATE_INITIAL_BALANCE", "0")
 )
-# Quantidade de vagas monitoradas pelo firmware (hardware/main/main.c).
+# Quantidade de vagas monitoradas pelo firmware (hardware/parkSensor/main/main.c).
 SPOT_COUNT = int(os.getenv("SPOT_COUNT", "2"))
 # Abaixo desse saldo o cliente recebe a notificação de saldo baixo.
 LOW_BALANCE_THRESHOLD = float(os.getenv("LOW_BALANCE_THRESHOLD", "10"))

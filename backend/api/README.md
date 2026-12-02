@@ -282,8 +282,8 @@ docker compose run --rm --entrypoint sh mosquitto -c "chown mosquitto:mosquitto 
 docker compose restart mosquitto
 ``` Allow inbound TCP 1883 in
 the Windows Firewall so the ESP32 on the Wi-Fi can reach the broker. Board
-credentials go in `hardware/main/credentials.h`
-(see [`hardware/docs/FIRMWARE.md`](../../hardware/docs/FIRMWARE.md)).
+credentials go in `hardware/parkSensor/main/credentials.h`
+(see [`hardware/parkSensor/docs/FIRMWARE.md`](../../hardware/parkSensor/docs/FIRMWARE.md)).
 
 #### Start the API with MQTT
 

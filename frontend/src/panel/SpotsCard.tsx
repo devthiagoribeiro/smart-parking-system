@@ -5,7 +5,7 @@ import type { Spot } from '../lib/types';
 import shared from './panel.module.css';
 import styles from './overview.module.css';
 
-/** Limite de variação do campo usado pelo firmware (hardware/main/main.c). */
+/** Limite de variação do campo usado pelo firmware (hardware/parkSensor/main/main.c). */
 export const LIMIT_GAUSS = 0.08;
 const HISTORY_POINTS = 60;
 
