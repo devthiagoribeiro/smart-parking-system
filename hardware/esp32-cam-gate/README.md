@@ -104,7 +104,9 @@ Abra esse endereço no PC ou celular (mesma rede):
 
 - **Nova foto** / **Baixar**: tira e salva uma foto (`/capture` devolve só o JPEG).
 - **Abrir / Fechar cancela**: testa o servo sem o monitor serial.
-- **Configurar** (`/config`): URL do servidor, tempo de giro e sentido do servo 360°.
+- **Configurar** (`/config`): URL do servidor, tempo de giro e sentido do servo 360° e
+  **girar a foto** (0°/90°/180°/270°) quando a câmera está montada de lado — a ESP gira
+  o JPEG antes de enviar (~1 s a mais), então a API recebe a placa na horizontal.
   Fica salvo na placa (NVS) — **não precisa Build/Flash para mudar isso**.
   O valor do menuconfig só vale enquanto nada foi salvo pela página.
 

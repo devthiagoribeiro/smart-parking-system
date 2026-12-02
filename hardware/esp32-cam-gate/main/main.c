@@ -153,13 +153,13 @@ static auth_result_t capture_and_authorize(void)
         snprintf(s_last.reason, sizeof(s_last.reason), "camera_error");
         return AUTH_ERROR;
     }
-    camera_fb_t *fb = camera_ctl_capture();
-    if (!fb) {
+    photo_t photo;
+    if (!camera_ctl_capture(&photo)) {
         snprintf(s_last.reason, sizeof(s_last.reason), "capture_failed");
         return AUTH_ERROR;
     }
-    auth_result_t r = gate_api_authorize(fb->buf, fb->len, &s_last);
-    camera_ctl_release(fb);
+    auth_result_t r = gate_api_authorize(photo.buf, photo.len, &s_last);
+    camera_ctl_release(&photo);
     return r;
 }
 

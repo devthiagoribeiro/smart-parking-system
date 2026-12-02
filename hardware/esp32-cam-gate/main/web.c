@@ -47,16 +47,16 @@ static esp_err_t index_handler(httpd_req_t *req)
 
 static esp_err_t capture_handler(httpd_req_t *req)
 {
-    camera_fb_t *fb = camera_ctl_capture();
-    if (!fb) {
+    photo_t photo;
+    if (!camera_ctl_capture(&photo)) {
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "falha na captura");
         return ESP_FAIL;
     }
     httpd_resp_set_type(req, "image/jpeg");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     httpd_resp_set_hdr(req, "Content-Disposition", "inline; filename=placa.jpg");
-    esp_err_t err = httpd_resp_send(req, (const char *)fb->buf, fb->len);
-    camera_ctl_release(fb);
+    esp_err_t err = httpd_resp_send(req, (const char *)photo.buf, photo.len);
+    camera_ctl_release(&photo);
     return err;
 }
 
@@ -105,9 +105,9 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     const settings_t *s = settings_get();
     char url[200];
     html_attr(url, sizeof(url), s->server_url);
-    char *page = malloc(3072);
+    char *page = malloc(4096);
     if (!page) return httpd_resp_send_500(req);
-    snprintf(page, 3072,
+    snprintf(page, 4096,
              "<!doctype html><html lang=pt-br><head>%s<title>Configurar</title></head><body>"
              "<h2>Configurar</h2><form method=post action=/config>"
              "<label>URL do servidor<input name=url value=\"%s\"></label>"
@@ -116,10 +116,18 @@ static esp_err_t config_get_handler(httpd_req_t *req)
              "step=10 value=%d></label>"
              "<label>Servo 360: sentido de abrir<select name=dir>"
              "<option value=1%s>normal</option><option value=-1%s>invertido</option></select></label>"
+             "<label>Girar a foto (câmera montada de lado)<select name=rot>"
+             "<option value=0%s>não girar</option>"
+             "<option value=90%s>90° horário</option>"
+             "<option value=180%s>180° (de cabeça para baixo)</option>"
+             "<option value=270%s>90° anti-horário</option></select></label>"
+             "<small>Depois de salvar, confira em Nova foto: a placa deve ficar na horizontal.</small>"
              "<p><button>Salvar</button> <a class='b g' href=/>Voltar</a></p></form>"
              "<p><small>Salvo na placa: continua valendo depois de reiniciar.</small></p>"
              "</body></html>",
-             STYLE, url, s->move_ms, s->open_dir > 0 ? " selected" : "", s->open_dir < 0 ? " selected" : "");
+             STYLE, url, s->move_ms, s->open_dir > 0 ? " selected" : "", s->open_dir < 0 ? " selected" : "",
+             s->rotation == 0 ? " selected" : "", s->rotation == 90 ? " selected" : "",
+             s->rotation == 180 ? " selected" : "", s->rotation == 270 ? " selected" : "");
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     esp_err_t err = httpd_resp_sendstr(req, page);
     free(page);
@@ -168,6 +176,10 @@ static esp_err_t config_post_handler(httpd_req_t *req)
     }
     if (httpd_query_key_value(body, "dir", val, sizeof(val)) == ESP_OK) {
         s.open_dir = atoi(val) < 0 ? -1 : 1;
+    }
+    if (httpd_query_key_value(body, "rot", val, sizeof(val)) == ESP_OK) {
+        int v = atoi(val);
+        if (v == 0 || v == 90 || v == 180 || v == 270) s.rotation = v;
     }
     if (settings_save(&s) != ESP_OK) return httpd_resp_send_500(req);
 

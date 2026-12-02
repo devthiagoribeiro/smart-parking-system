@@ -9,6 +9,7 @@ typedef struct {
     char server_url[128];
     int move_ms;     // servo 360°: tempo de giro para abrir/fechar
     int open_dir;    // servo 360°: +1 ou -1
+    int rotation;    // giro da foto em graus no sentido horário: 0, 90, 180 ou 270
 } settings_t;
 
 void settings_load(void);                  // chamar depois de nvs_flash_init()

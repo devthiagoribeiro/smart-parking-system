@@ -56,6 +56,10 @@
 #define CAM_JPEG_QUALITY     10   // 0..63, menor = melhor
 #define CAM_VFLIP             0
 #define CAM_HMIRROR           0
+// Giro da foto (horário) feito na ESP antes de enviar: 0, 90, 180 ou 270.
+// Valor inicial; depois se ajusta em http://<ip>/config (salvo na placa).
+#define CAM_ROTATION          0
+#define CAM_ROTATED_QUALITY  85   // qualidade do JPEG regravado após girar (0..100)
 #define USE_FLASH             1
 #define FLASH_WARMUP_MS     150   // auto-exposição se ajustar ao flash
 #define DISCARD_FRAMES        2   // descarta frames antigos do buffer
