@@ -4,7 +4,7 @@ Documentação do firmware em [`main/main.c`](../main/main.c), escrito com a API
 
 ## 1. O que o firmware faz
 
-Monitora **2 vagas** de estacionamento, cada uma com o **seu próprio sensor magnético**. Indica o estado de cada vaga com LEDs e **publica o estado via MQTT** (Wi-Fi) para o backend, que grava na tabela `vagas` e o entrega ao site por `GET /spots`.
+Monitora **1 vaga** de estacionamento com **um sensor magnético**. Indica o estado da vaga com LEDs e **publica o estado via MQTT** (Wi-Fi) para o backend, que grava na tabela `vagas` e o entrega ao site por `GET /spots`.
 
 | Estado da vaga | LED verde | LED vermelho |
 |----------------|-----------|--------------|
@@ -23,37 +23,39 @@ Esquemático: [`assets/esquematico_esp32_gy82_vagas.svg`](../assets/esquematico_
 
 | Função                   | Pino ESP32 | Observação                          |
 |--------------------------|------------|-------------------------------------|
-| Sensor 1 (vaga 1) – SDA  | GPIO21     | I2C0. Pull-up interno habilitado    |
-| Sensor 1 (vaga 1) – SCL  | GPIO22     | I2C0. Pull-up interno habilitado    |
-| Sensor 2 (vaga 2) – SDA  | GPIO16     | I2C1. Pull-up interno habilitado    |
-| Sensor 2 (vaga 2) – SCL  | GPIO17     | I2C1. Pull-up interno habilitado    |
+| Sensor – SDA             | GPIO21     | I2C0. Pull-up interno habilitado    |
+| Sensor – SCL             | GPIO22     | I2C0. Pull-up interno habilitado    |
 | Vaga 1 – verde           | GPIO13     | Resistor de 220 Ω em série          |
 | Vaga 1 – vermelho        | GPIO14     | Resistor de 220 Ω em série          |
-| Vaga 2 – verde           | GPIO25     | Resistor de 220 Ω em série          |
-| Vaga 2 – vermelho        | GPIO26     | Resistor de 220 Ω em série          |
 
-Os dois GY-82 usam o chip **HMC5883L** (magnetômetro de 3 eixos), alimentados em 3V3 e com GND comum.
+O módulo usa o chip **HMC5883L** (magnetômetro de 3 eixos), alimentado em 3V3 e com GND comum com a placa.
 
-### Por que dois barramentos I2C
+### Bypass do MPU6050 (módulos GY-87/GY-82)
 
-O HMC5883L tem endereço I2C **fixo em `0x1E`**, que não pode ser alterado. Dois sensores no mesmo barramento colidiriam. Por isso cada sensor fica em um barramento independente (o ESP32 tem dois controladores I2C: `I2C_NUM_0` e `I2C_NUM_1`).
+Nesses módulos o HMC5883L está no **barramento auxiliar do MPU6050** (`0x68`) e, ao ligar a placa, não responde no I2C principal. Antes de procurar o sensor, o firmware acorda o MPU6050 e liga o bypass:
+
+| Registrador do MPU6050 | Valor | Significado |
+|------------------------|-------|-------------|
+| `0x6B` (PWR_MGMT_1)    | `0x00` | Sai do modo sleep |
+| `0x6A` (USER_CTRL)     | `0x00` | I2C mestre do MPU desligado |
+| `0x37` (INT_PIN_CFG)   | `0x02` | Bypass ligado |
+
+Isso é refeito a cada tentativa de conexão, porque o MPU6050 perde a configuração quando fica sem energia. Em um módulo só com o HMC5883L (sem MPU6050), o passo é ignorado.
 
 ## 3. Como a detecção funciona
 
-Um carro é uma grande massa de metal e **distorce o campo magnético** ao redor dele. Cada sensor mede o campo da sua vaga; se ele mudar o suficiente em relação ao normal, consideramos que há um carro.
+Um carro é uma grande massa de metal e **distorce o campo magnético** ao redor dele. O sensor mede o campo da vaga; se ele mudar o suficiente em relação ao normal, consideramos que há um carro.
 
-1. **Referência:** quando o sensor é encontrado (no boot, ou depois, se for ligado com a placa já rodando), o firmware lê o sensor uma vez e guarda X e Y como "vaga livre". Cada sensor tem a sua própria referência, porque o valor base varia de chip para chip.
-2. **Comparação:** a cada 500 ms lê de novo e calcula a diferença para a referência do mesmo sensor.
-3. **Decisão:** se a diferença em **X ou em Y** passar de `LIMITE` (0,08 Gauss), a leitura indica "ocupada".
+1. **Referência:** quando o sensor é encontrado (no boot, ou depois, se for ligado com a placa já rodando), o firmware faz a média de `AMOSTRAS_REF` (20) leituras, ~1,5 s, e guarda X, Y e Z como "vaga livre". A referência é necessária porque o valor base varia de chip para chip.
+2. **Comparação:** a cada 500 ms lê de novo e calcula a diferença para a referência.
+3. **Decisão:** usa o módulo da diferença nos três eixos. Acima de `LIMITE_OCUPA` (0,040 Gauss) a leitura indica "ocupada"; uma vaga ocupada só volta a livre abaixo de `LIMITE_LIVRE` (0,025 Gauss).
 4. **Debounce:** o estado da vaga só troca depois de `DEBOUNCE` (3) leituras seguidas discordando dele, ou seja, ~1,5 s. Isso evita LED piscando e rajadas de mensagens MQTT.
 
-`campo_gauss` (enviado ao backend e mostrado no log) é o módulo da variação em X e Y: `√(ΔX² + ΔY²)`.
-
-> O eixo Z é lido, mas ainda **não participa da decisão**.
+`campo_gauss` (enviado ao backend e mostrado no log) é esse módulo: `√(ΔX² + ΔY² + ΔZ²)`.
 
 ### Funcionamento sem sensor (máquina de estados)
 
-O firmware **não depende dos sensores**: dá para testar Wi-Fi, MQTT, backend e site com a placa sozinha. Cada vaga tem uma máquina de estados:
+O firmware **não depende do sensor**: dá para testar Wi-Fi, MQTT, backend e site com a placa sozinha. A vaga tem uma máquina de estados:
 
 ```
             sensor responde, configura e tira a referência
@@ -79,11 +81,11 @@ O firmware **não depende dos sensores**: dá para testar Wi-Fi, MQTT, backend e
 
 | Tópico | QoS | Retido | Payload | Quando |
 |--------|-----|--------|---------|--------|
-| `estacionamento/<serial>/vaga/1` e `/vaga/2` | 1 | sim | `{"ocupada":true,"campo_gauss":0.142}`, ou `{"ocupada":null,"campo_gauss":null}` sem sensor | na mudança de estado, a cada 30 s (heartbeat) e ao (re)conectar |
+| `estacionamento/<serial>/vaga/1` | 1 | sim | `{"ocupada":true,"campo_gauss":0.142}`, ou `{"ocupada":null,"campo_gauss":null}` sem sensor | na mudança de estado, a cada 30 s (heartbeat) e ao (re)conectar |
 | `estacionamento/<serial>/status` | 1 | sim | `online` / `offline` | `online` ao conectar; `offline` publicado pelo **broker** (Last Will) se a placa sumir |
 
-- **Retido:** quem assina depois (por exemplo, o backend reiniciando) recebe na hora o último estado de cada vaga.
-- **Heartbeat:** mesmo sem mudança, as vagas são reenviadas a cada 30 s. No backend isso atualiza `ultima_leitura_em`, que indica se a placa está se comunicando.
+- **Retido:** quem assina depois (por exemplo, o backend reiniciando) recebe na hora o último estado da vaga.
+- **Heartbeat:** mesmo sem mudança, a vaga é reenviada a cada 30 s. No backend isso atualiza `ultima_leitura_em`, que indica se a placa está se comunicando.
 - **Last Will:** configurado na conexão. Se a placa perder energia ou rede, o broker publica `offline` após ~1,5× o keepalive (30 s), ou seja, em até ~45 s.
 - O broker só deixa cada placa publicar nos **próprios** tópicos (ACL em [`mosquitto/config/acl`](../../mosquitto/config/acl)).
 
@@ -106,16 +108,17 @@ Sem o arquivo, a compilação para com uma mensagem explicando o que fazer.
 
 ### Reconexão
 - Wi-Fi: no evento `WIFI_EVENT_STA_DISCONNECTED` o firmware chama `esp_wifi_connect()` de novo.
-- MQTT: o `esp-mqtt` reconecta sozinho. A cada `MQTT_EVENT_CONNECTED` a placa publica `online` e reenvia as duas vagas.
+- MQTT: o `esp-mqtt` reconecta sozinho. A cada `MQTT_EVENT_CONNECTED` a placa publica `online` e reenvia o estado da vaga.
 
 ## 5. Estrutura do código
 
-O estado de cada vaga fica em um `vaga_t` (pinos, barramento e handle do sensor, estado da máquina, próxima busca, referência, ocupação, contador de debounce, último campo). O vetor `vagas[2]` é configurado no topo do arquivo, e todo o resto percorre esse vetor.
+O estado de cada vaga fica em um `vaga_t` (pinos, barramento e handle do sensor, estado da máquina, próxima busca, referência, ocupação, contador de debounce, último campo). O vetor `vagas[NUM_VAGAS]` (hoje com 1 vaga) é configurado no topo do arquivo, e todo o resto percorre esse vetor.
 
 | Função | O que faz |
 |--------|-----------|
 | `barramento_inicia(vaga)` | Cria o barramento I2C e o handle do sensor (sem falar com ele, então funciona sem sensor). Estado inicial `SEM_SENSOR`. |
-| `sensor_conecta(vaga, n)` | `SEM_SENSOR` → `MEDINDO`: procura o sensor (`i2c_master_probe`), escreve a configuração e tira a referência. |
+| `mpu_liga_bypass(vaga)` | Acorda o MPU6050 e liga o bypass, para o HMC5883L aparecer no barramento. |
+| `sensor_conecta(vaga, n)` | `SEM_SENSOR` → `MEDINDO`: liga o bypass, procura o sensor (`i2c_master_probe`), escreve a configuração e tira a referência. |
 | `barramento_varre(vaga, n)` | Diagnóstico: lista no log os endereços que respondem no barramento. |
 | `vaga_atualiza(vaga, n, agora)` | Um passo da máquina de estados (busca ou leitura + decisão + debounce). Devolve se o que é publicado mudou. |
 | `sensor_escreve(...)` / `sensor_le(...)` | Escreve um registrador / lê X, Z, Y e converte para Gauss (÷1090). Devolvem `esp_err_t`, nunca abortam. |
@@ -124,12 +127,12 @@ O estado de cada vaga fica em um `vaga_t` (pinos, barramento e handle do sensor,
 | `mqtt_inicia()` | Cria o cliente MQTT com usuário/senha e Last Will e o inicia. |
 | `mqtt_evento()` | Trata conectado/desconectado. Ao conectar, publica `online` e pede o reenvio das vagas. |
 | `publica_vaga(i)` | Publica o JSON da vaga `i` (retido, QoS 1); `ocupada:null` se estiver sem sensor. |
-| `app_main()` | LEDs + barramentos → Wi-Fi/MQTT → laço principal. |
+| `app_main()` | LEDs + barramento → Wi-Fi/MQTT → laço principal. |
 
 Fluxo do `app_main`:
 
 ```
-configura LEDs (apagados) e cria os dois barramentos I2C
+configura LEDs (apagados) e cria o barramento I2C
 inicia Wi-Fi e MQTT (não bloqueiam)
 loop a cada 500 ms:
     para cada vaga: vaga_atualiza()
@@ -155,7 +158,7 @@ loop a cada 500 ms:
 
 ### Registradores do HMC5883L usados
 
-Escritos em **cada** sensor:
+Escritos no sensor:
 
 | Registrador | Valor | Significado |
 |-------------|-------|-------------|
@@ -170,7 +173,7 @@ Atenção: a ordem dos dados no sensor é **X, Z, Y** (não X, Y, Z).
 
 1. Crie `main/credentials.h` (seção 4).
 2. Suba o broker e cadastre o usuário da placa (veja [`backend/api/README.md`](../../backend/api/README.md), seção MQTT).
-3. No terminal do ESP-IDF, nesta pasta (`hardware`):
+3. No terminal do ESP-IDF, nesta pasta (`hardware/parkSensor`):
 
 ```bash
 idf.py build
@@ -188,23 +191,20 @@ docker compose exec mosquitto mosquitto_sub -u plataforma -P <senha> -t "estacio
 ## 7. Ajustes e testes
 
 - **Ligue (ou conecte o sensor) com a vaga livre.** A referência é tirada quando o sensor é encontrado; se houver carro na vaga nesse momento, o resultado dela fica invertido.
-- **`LIMITE`** (`main.c`): se uma vaga acende vermelho sem carro, aumente; se não detecta o carro, diminua. Use os valores do log como guia.
-- Cada vaga pode precisar de um limite diferente, dependendo de como o sensor foi posicionado.
+- **`LIMITE_OCUPA` / `LIMITE_LIVRE`** (`main.c`): se a vaga acende vermelho sem carro, aumente; se não detecta o carro, diminua (mantendo o de liberar menor). Use os valores do log como guia.
+- O limite ideal depende de como o sensor foi posicionado.
 - **`DEBOUNCE`** e **`HEARTBEAT_MS`** também estão no topo do `main.c`.
 - Se não conectar no broker: confira o IP em `MQTT_URI` e libere a porta 1883 no Firewall do Windows.
-- **Diagnóstico do I2C:** para cada vaga o log mostra `sensor encontrado. Referencia ...`, ou, na primeira falha, os endereços que responderam no barramento. `nenhum dispositivo no I2C` indica fio/alimentação (3V3, GND, SDA/SCL trocados) ou simplesmente que não há sensor ligado. Um endereço `0x0D` indica um módulo com **QMC5883L** (outro chip, com outros registradores), que este firmware não suporta.
+- **Diagnóstico do I2C:** o log mostra `sensor encontrado. Referencia ...`, ou, na primeira falha, os endereços que responderam no barramento. `nenhum dispositivo no I2C` indica fio/alimentação (3V3, GND, SDA/SCL trocados) ou simplesmente que não há sensor ligado. Um endereço `0x0D` indica um módulo com **QMC5883L** (outro chip, com outros registradores), que este firmware não suporta.
 
 ## 8. Limitações conhecidas (propositais, por ser protótipo)
 
-- Sem histerese: perto do limite, o estado pode oscilar (o debounce só atenua).
+- Limites baixos aumentam o alcance, mas também a sensibilidade a ruído e a objetos metálicos próximos.
 - A referência não é salva; é recalculada a cada boot (ou quando o sensor reaparece).
-- O eixo Z não é usado na decisão.
 - MQTT sem TLS (só para rede local). Credenciais gravadas no firmware.
 - Sem buffer offline: mudanças ocorridas sem conexão não são enviadas uma a uma; ao reconectar vai só o estado atual.
 
 ## 9. Próximos passos sugeridos
 
-1. Histerese (limites diferentes para ocupar e liberar).
-2. Calibração salva na NVS (e um comando MQTT para recalibrar).
-3. Usar o eixo Z (ou o módulo do vetor) na decisão.
-4. TLS na porta 8883 se o broker sair da rede local.
+1. Calibração salva na NVS (e um comando MQTT para recalibrar).
+2. TLS na porta 8883 se o broker sair da rede local.

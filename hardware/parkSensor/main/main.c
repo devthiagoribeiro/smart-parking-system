@@ -1,8 +1,9 @@
 /*
  * Estacionamento inteligente (prototipo)
- * ESP32 + 2 sensores GY-82 (HMC5883L) + 2 vagas com LED verde/vermelho.
- * Publica o estado das vagas via MQTT (Wi-Fi) para o backend.
- * Funciona sem sensores: a vaga fica "sem sensor" (publica ocupada=null)
+ * ESP32 + 1 modulo GY-87/GY-82 (HMC5883L atras do MPU6050) + 1 vaga
+ * com LED verde/vermelho.
+ * Publica o estado da vaga via MQTT (Wi-Fi) para o backend.
+ * Funciona sem sensor: a vaga fica "sem sensor" (publica ocupada=null)
  * e o firmware tenta encontra-lo de novo periodicamente.
  * Pinagem: assets/esquematico_esp32_gy82_vagas.svg
  * Explicacao completa: docs/FIRMWARE.md
@@ -34,20 +35,27 @@ static const char *TAG = "estacionamento";
 /* LEDs */
 #define VERDE1      GPIO_NUM_13
 #define VERMELHO1   GPIO_NUM_14
-#define VERDE2      GPIO_NUM_25
-#define VERMELHO2   GPIO_NUM_26
 
-/* I2C: um barramento por sensor (o endereco do HMC5883L e fixo) */
+/* I2C */
 #define PIN_SDA1    GPIO_NUM_21
 #define PIN_SCL1    GPIO_NUM_22
-#define PIN_SDA2    GPIO_NUM_16
-#define PIN_SCL2    GPIO_NUM_17
 
 /* Sensor HMC5883L */
 #define HMC_ADDR    0x1E
 #define HMC_GANHO   1090.0f /* LSB/Gauss para o ganho +-1,3 Ga (Config B = 0x20) */
-#define LIMITE      0.08f   /* variacao do campo (Gauss) que indica carro */
+/* Sensibilidade: variacao do campo (Gauss) em relacao a referencia.
+ * Quanto menor, maior a distancia de deteccao e mais sujeito a ruido. */
+#define LIMITE_OCUPA    0.040f  /* acima disso: ocupada */
+#define LIMITE_LIVRE    0.025f  /* ocupada so volta a livre abaixo disso */
+#define AMOSTRAS_REF    20      /* leituras para a media da referencia */
 #define I2C_TIMEOUT_MS  50
+
+/* MPU6050 dos modulos GY-87/GY-82: o HMC5883L fica no barramento auxiliar
+ * dele e so aparece no I2C principal com o bypass ligado */
+#define MPU_ADDR            0x68
+#define MPU_REG_INT_PIN_CFG 0x37
+#define MPU_REG_USER_CTRL   0x6A
+#define MPU_REG_PWR_MGMT_1  0x6B
 
 /* Deteccao e envio */
 #define PERIODO_MS      500     /* intervalo entre leituras */
@@ -59,7 +67,7 @@ static const char *TAG = "estacionamento";
 #define MQTT_APP        "estacionamento"
 #define TOPICO_STATUS   MQTT_APP "/" MQTT_SERIAL "/status"
 
-#define NUM_VAGAS 2
+#define NUM_VAGAS 1
 
 /*
  * Maquina de estados de cada vaga:
@@ -81,7 +89,7 @@ typedef struct {
     estado_t estado;
     int64_t proxima_busca;  /* ms: quando tentar achar o sensor de novo */
     bool avisado;           /* ja mostrou o diagnostico do barramento */
-    float ref_x, ref_y;     /* referencia (vaga livre) */
+    float ref_x, ref_y, ref_z;  /* referencia (vaga livre) */
     bool ocupada;           /* estado confirmado (apos debounce) */
     int contagem;           /* leituras seguidas discordando do estado */
     float campo;            /* |variacao| do campo na ultima leitura (Gauss) */
@@ -89,7 +97,6 @@ typedef struct {
 
 static vaga_t vagas[NUM_VAGAS] = {
     { .porta = I2C_NUM_0, .sda = PIN_SDA1, .scl = PIN_SCL1, .verde = VERDE1, .vermelho = VERMELHO1 },
-    { .porta = I2C_NUM_1, .sda = PIN_SDA2, .scl = PIN_SCL2, .verde = VERDE2, .vermelho = VERMELHO2 },
 };
 
 static esp_mqtt_client_handle_t mqtt;
@@ -171,10 +178,47 @@ static void barramento_inicia(vaga_t *v)
     v->proxima_busca = 0;   /* tenta ja na primeira volta do laco */
 }
 
-/* SEM_SENSOR -> MEDINDO: procura, configura e tira a referencia.
+/* Acorda o MPU6050 e liga o bypass, expondo o HMC5883L no barramento.
+ * Sem MPU6050 (modulo so com o HMC5883L) nao faz nada. */
+static esp_err_t mpu_liga_bypass(const vaga_t *v)
+{
+    if (i2c_master_probe(v->bus, MPU_ADDR, I2C_TIMEOUT_MS) != ESP_OK) {
+        return ESP_ERR_NOT_FOUND;
+    }
+
+    i2c_device_config_t cfg = {
+        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+        .device_address = MPU_ADDR,
+        .scl_speed_hz = 100000,
+    };
+    i2c_master_dev_handle_t mpu;
+    esp_err_t err = i2c_master_bus_add_device(v->bus, &cfg, &mpu);
+    if (err != ESP_OK) return err;
+
+    err = sensor_escreve(mpu, MPU_REG_PWR_MGMT_1, 0x00);        /* sai do sleep */
+    if (err == ESP_OK) {
+        err = sensor_escreve(mpu, MPU_REG_USER_CTRL, 0x00);     /* I2C mestre desligado */
+    }
+    if (err == ESP_OK) {
+        err = sensor_escreve(mpu, MPU_REG_INT_PIN_CFG, 0x02);   /* bypass ligado */
+    }
+
+    i2c_master_bus_rm_device(mpu);
+    if (err == ESP_OK) vTaskDelay(pdMS_TO_TICKS(10));
+    return err;
+}
+
+/* SEM_SENSOR -> MEDINDO: liga o bypass, procura, configura e tira a referencia.
  * Devolve true se o sensor passou a medir. */
 static bool sensor_conecta(vaga_t *v, int numero)
 {
+    /* Refeito a cada tentativa: o MPU6050 perde o bypass se ficar sem energia */
+    esp_err_t err = mpu_liga_bypass(v);
+    if (err != ESP_OK && err != ESP_ERR_NOT_FOUND) {
+        ESP_LOGW(TAG, "Vaga %d: falha ao ligar o bypass do MPU6050: %s",
+                 numero, esp_err_to_name(err));
+    }
+
     if (i2c_master_probe(v->bus, HMC_ADDR, I2C_TIMEOUT_MS) != ESP_OK) {
         if (!v->avisado) {          /* diagnostico so na primeira falha */
             barramento_varre(v, numero);
@@ -183,7 +227,6 @@ static bool sensor_conecta(vaga_t *v, int numero)
         return false;
     }
 
-    float z;
     if (sensor_escreve(v->sensor, 0x00, 0x70) != ESP_OK ||  /* media de 8 amostras, 15 Hz */
         sensor_escreve(v->sensor, 0x01, 0x20) != ESP_OK ||  /* ganho +-1,3 Ga (1090 LSB/Ga) */
         sensor_escreve(v->sensor, 0x02, 0x00) != ESP_OK) {  /* medicao continua */
@@ -192,12 +235,23 @@ static bool sensor_conecta(vaga_t *v, int numero)
     vTaskDelay(pdMS_TO_TICKS(100));  /* primeira amostra (15 Hz) */
 
     /* Referencia: assume a vaga livre no momento em que o sensor aparece */
-    if (sensor_le(v->sensor, &v->ref_x, &v->ref_y, &z) != ESP_OK) {
-        return false;
+    float soma_x = 0, soma_y = 0, soma_z = 0;
+    for (int i = 0; i < AMOSTRAS_REF; i++) {
+        float x, y, z;
+        if (sensor_le(v->sensor, &x, &y, &z) != ESP_OK) {
+            return false;
+        }
+        soma_x += x;
+        soma_y += y;
+        soma_z += z;
+        vTaskDelay(pdMS_TO_TICKS(70));  /* uma amostra nova a 15 Hz */
     }
+    v->ref_x = soma_x / AMOSTRAS_REF;
+    v->ref_y = soma_y / AMOSTRAS_REF;
+    v->ref_z = soma_z / AMOSTRAS_REF;
 
     ESP_LOGI(TAG, "Vaga %d: sensor encontrado. Referencia X=%.3f Y=%.3f Z=%.3f",
-             numero, v->ref_x, v->ref_y, z);
+             numero, v->ref_x, v->ref_y, v->ref_z);
     v->estado = MEDINDO;
     v->ocupada = false;
     v->contagem = 0;
@@ -234,10 +288,12 @@ static bool vaga_atualiza(vaga_t *v, int numero, int64_t agora)
         return true;                         /* livre/ocupada -> "-" */
     }
 
-    float dx = fabsf(x - v->ref_x);
-    float dy = fabsf(y - v->ref_y);
-    v->campo = sqrtf(dx * dx + dy * dy);
-    bool leitura_ocupada = (dx > LIMITE) || (dy > LIMITE);
+    float dx = x - v->ref_x;
+    float dy = y - v->ref_y;
+    float dz = z - v->ref_z;
+    v->campo = sqrtf(dx * dx + dy * dy + dz * dz);
+    /* Histerese: o limite para liberar e menor que o para ocupar */
+    bool leitura_ocupada = v->campo > (v->ocupada ? LIMITE_LIVRE : LIMITE_OCUPA);
 
     /* Debounce: so troca apos DEBOUNCE leituras seguidas discordando */
     if (leitura_ocupada == v->ocupada) {
@@ -404,10 +460,11 @@ void app_main(void)
             mudou[i] = vaga_atualiza(&vagas[i], i + 1, agora);
         }
 
-        char t1[32], t2[32];
-        vaga_texto(&vagas[0], t1, sizeof t1);
-        vaga_texto(&vagas[1], t2, sizeof t2);
-        ESP_LOGI(TAG, "Vaga 1: %s | Vaga 2: %s", t1, t2);
+        for (int i = 0; i < NUM_VAGAS; i++) {
+            char texto[32];
+            vaga_texto(&vagas[i], texto, sizeof texto);
+            ESP_LOGI(TAG, "Vaga %d: %s", i + 1, texto);
+        }
 
         bool todas = publicar_tudo || (agora - ultimo_envio) >= HEARTBEAT_MS;
         if (mqtt_conectado) {
