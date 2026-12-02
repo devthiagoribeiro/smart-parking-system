@@ -4,3 +4,4 @@ backend/api/venv-py312/
 .env
 __pycache__/
 *.pyc
+.vscode
