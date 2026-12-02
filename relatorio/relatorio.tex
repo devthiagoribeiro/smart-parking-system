@@ -1,0 +1,629 @@
+%% —-----------------------------------------------------------
+%% relatorio.tex
+%% Relatório do projeto Smart Parking System
+%% Baseado no template SBC Reviews 2025 (sbcreviews-pt.tex)
+%% (https://journals-sol.sbc.org.br/index.php/reviews/)
+%%
+%% COMPILAR COM XeLaTeX ou LuaLaTeX (a classe recusa pdflatex).
+%% No Overleaf: Menu > Compiler > XeLaTeX.
+%%
+%% Licença do template: CC BY 4.0 — Sociedade Brasileira de Computação.
+
+\documentclass[portuguese]{sbcreviews-2025}%
+\usepackage[misc,geometry]{ifsym}
+
+%\usepackage{graphicx} % carregada dentro da classe
+%\usepackage{fontspec} % carregada dentro da classe
+%\usepackage{fontawesome} % carregada dentro da classe
+%\usepackage{color} % carregada dentro da classe
+%\usepackage{hyperref} % carregada dentro da classe
+
+\usepackage{aas_macros}
+\usepackage[bottom]{footmisc}
+
+\usepackage{tabularray}
+% O pacote tabularray torna o uso dos pacotes abaixo desnecessarios.
+%\usepackage{supertabular}
+%\usepackage{multicol}
+%\usepackage{multirow}
+
+\usepackage{afterpage}
+\usepackage{url}
+\usepackage{pifont}
+
+% Diagramas desenhados diretamente no LaTeX
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,babel}
+\tikzset{
+  bloco/.style={draw, rounded corners=2pt, align=center, font=\footnotesize\sffamily,
+                inner sep=4pt, minimum height=9mm, fill=white},
+  estado/.style={draw, rounded corners=6pt, align=center, font=\footnotesize\sffamily,
+                 inner sep=4pt, minimum height=7mm, minimum width=19mm, fill=white},
+  seta/.style={-{Stealth[length=2mm]}, semithick},
+  seta2/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, semithick},
+  rot/.style={font=\scriptsize\sffamily, align=center},
+}
+% Mensagem horizontal do diagrama de sequência: \seqmsg{x origem}{x destino}{y}{rótulo}
+\newcommand{\seqmsg}[4]{\draw[seta] (#1,#3) -- (#2,#3) node[rot, midway, above] {#4};}
+
+\setcitestyle{square}
+
+\definecolor{engtitle}{rgb}{0.5,0.5,0.5}
+\definecolor{orcidlogo}{rgb}{0.37,0.48,0.13}
+\definecolor{unilogo}{rgb}{0.16, 0.26, 0.58}
+\definecolor{maillogo}{rgb}{0.58, 0.16, 0.26}
+\definecolor{darkblue}{rgb}{0.0,0.0,0.0}
+\hypersetup{colorlinks,breaklinks,
+            linkcolor=darkblue,urlcolor=darkblue,
+            anchorcolor=darkblue,citecolor=darkblue}
+
+\jid{ROCS}
+\issn{2966-3938}
+\copyrightstatement{This work is licensed under a Creative Commons Attribution 4.0 International License}
+\jyear{2026}
+
+\category{Relato de Projeto}
+\title[Smart Parking System: estacionamento inteligente com IoT e visão computacional]{Smart Parking System: estacionamento inteligente com controle de acesso por reconhecimento de placas e detecção magnética de vagas via MQTT}
+\engtitle{\textcolor{engtitle}{Smart Parking System: an intelligent parking lot with license-plate-based access control and magnetic spot detection over MQTT}}
+
+\author[Inácio et al. 2026]{
+\affil{\textbf{Thalles Inácio}~\textcolor{blue}{\faEnvelope}~~[{Universidade Federal do Vale do São Francisco}~|\href{mailto:thalles.inacio@discente.univasf.edu.br}{~{\textit{thalles.inacio@discente.univasf.edu.br}}}~]}
+
+\affil{\textbf{Thiago Ribeiro}~[{Universidade Federal do Vale do São Francisco}~|\href{mailto:thiago.roberto@discente.univasf.edu.br}{~{\textit{thiago.roberto@discente.univasf.edu.br}}}~]}
+
+\affil{\textbf{Guilherme Emetério}~[{Universidade Federal do Vale do São Francisco}~|\href{mailto:guilherme.emeterio@discente.univasf.edu.br}{~{\textit{guilherme.emeterio@discente.univasf.edu.br}}}~]}
+
+\affil{\textbf{Raimundo Junior}~[{Universidade Federal do Vale do São Francisco}~|\href{mailto:raimundo.ferreira@discente.univasf.edu.br}{~{\textit{raimundo.ferreira@discente.univasf.edu.br}}}~]}
+
+\affil{\textbf{João Emanuel}~[{Universidade Federal do Vale do São Francisco}~|\href{mailto:joao.emanuel@discente.univasf.edu.br}{~{\textit{joao.emanuel@discente.univasf.edu.br}}}~]}
+
+\affil{\textbf{Carlos Eduardo}~[{Universidade Federal do Vale do São Francisco}~|\href{mailto:carlos.ebd@discente.univasf.edu.br}{~{\textit{carlos.ebd@discente.univasf.edu.br}}}~]}
+
+}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\maketitle
+
+\begin{abstract-pt}
+Este trabalho apresenta o \textit{Smart Parking System}, um protótipo de estacionamento inteligente que integra Internet das Coisas (IoT), visão computacional e uma aplicação web para automatizar o controle de acesso, a cobrança e o monitoramento de vagas. O sistema é organizado em dois subsistemas de hardware independentes. O primeiro, de controle de acesso, utiliza um ESP32-CAM, um sensor ultrassônico HC-SR04 e um servomotor: quando um veículo para diante da cancela, o sensor confirma sua presença, a câmera fotografa a placa e envia a imagem a uma API FastAPI, que coordena um serviço de reconhecimento composto por um detector YOLO, recorte com OpenCV e leitura com PaddleOCR. A API valida a placa nos padrões brasileiros antigo e Mercosul, aplica as regras de entrada e de saída, calcula a tarifa pela permanência, debita o saldo pré-pago do cliente e devolve ao dispositivo a decisão de abrir ou não a cancela. O segundo subsistema, de detecção de vagas, utiliza um ESP32 e um magnetômetro HMC5883L para medir a perturbação que a massa metálica do veículo provoca no campo magnético local; o firmware compara as leituras com uma referência de vaga livre, aplica histerese e filtragem por contagem, sinaliza o estado com LEDs e o publica via MQTT em um broker Mosquitto. Uma ponte de comunicação no backend assina os tópicos, persiste a ocupação no PostgreSQL e a disponibiliza a um painel React/TypeScript, que também oferece ao cliente consulta de saldo, histórico, notificações e recarga simulada. O relatório descreve a arquitetura, o funcionamento de cada componente, as decisões de projeto, os procedimentos de validação e as limitações do protótipo.
+\end{abstract-pt}
+
+\begin{abstract-en}
+This work presents the Smart Parking System, a smart parking lot prototype that combines the Internet of Things (IoT), computer vision and a web application to automate access control, billing and parking spot monitoring. The system is organized into two independent hardware subsystems. The first one, for access control, uses an ESP32-CAM, an HC-SR04 ultrasonic sensor and a servo motor: when a vehicle stops at the gate, the sensor confirms its presence, the camera captures the license plate and sends the image to a FastAPI service, which coordinates a recognition pipeline composed of a YOLO detector, OpenCV cropping and PaddleOCR text reading. The API validates the plate against the old Brazilian and the Mercosur formats, applies entry and exit rules, computes the parking fee, debits the customer's prepaid balance and returns to the device the decision of whether to open the gate. The second subsystem, for spot detection, uses an ESP32 and an HMC5883L magnetometer to measure the disturbance that the vehicle's metallic mass causes in the local magnetic field; the firmware compares the readings with a free-spot reference, applies hysteresis and count-based filtering, signals the state with LEDs and publishes it over MQTT to a Mosquitto broker. A bridge in the backend subscribes to the topics, stores occupancy in PostgreSQL and exposes it to a React/TypeScript dashboard, which also offers customers balance inquiry, history, notifications and simulated top-ups. This report describes the architecture, the operation of each component, the design decisions, the validation procedures and the limitations of the prototype.
+\end{abstract-en}
+
+\begin{pchaves}
+Estacionamento inteligente, Internet das Coisas, MQTT, ESP32, Reconhecimento de placas, Magnetômetro
+\end{pchaves}
+
+\begin{keywords}
+Smart parking, Internet of Things, MQTT, ESP32, License plate recognition, Magnetometer
+\end{keywords}
+
+%\begin{license}
+%Published under the Creative Commons Attribution 4.0 International Public License (CC BY 4.0)
+%\end{license}
+
+\end{frontmatter}
+
+%% =====================================================================
+\section{Introdução}
+\label{sec:intro}
+
+A procura por vagas é uma fonte conhecida de congestionamento, consumo de combustível e perda de tempo em centros urbanos e em estacionamentos de grande circulação. Soluções de estacionamento inteligente buscam reduzir esse problema combinando sensores, comunicação e software para informar a disponibilidade de vagas e automatizar a cobrança~\citep{lin2017survey}. A popularização de microcontroladores de baixo custo com conectividade sem fio, como a família ESP32, e de protocolos leves de mensageria, como o MQTT, tornou viável a construção desse tipo de sistema com componentes acessíveis~\citep{alfuqaha2015iot}.
+
+Este relatório descreve o \textit{Smart Parking System}, um protótipo que automatiza o ciclo completo de uso de um estacionamento. Na portaria, um veículo é detectado por um sensor ultrassônico, sua placa é fotografada por um ESP32-CAM e reconhecida por um serviço de visão computacional; uma API aplica as regras de negócio e decide se a cancela deve ser aberta. No interior do estacionamento, um magnetômetro identifica a presença de veículos em cada vaga e um ESP32 publica a ocupação via MQTT, que é persistida e exibida em um painel web.
+
+Os objetivos do projeto são: (i) controlar a entrada e a saída de veículos sem intervenção humana, a partir da leitura automática da placa; (ii) cobrar a permanência a partir de um saldo pré-pago associado à placa; (iii) monitorar a ocupação de cada vaga em tempo quase real; e (iv) oferecer interfaces distintas para o operador do estacionamento e para o cliente.
+
+O restante do texto está organizado da seguinte forma. A Seção~\ref{sec:fundamentos} apresenta os conceitos e tecnologias empregados. A Seção~\ref{sec:arquitetura} descreve a arquitetura geral. As Seções~\ref{sec:acesso} a~\ref{sec:web} detalham, respectivamente, o controle de acesso, o reconhecimento de placas, as regras de negócio e a persistência, a detecção de vagas e a integração com a interface web. A Seção~\ref{sec:validacao} descreve a validação e as limitações, e a Seção~\ref{sec:conclusao} conclui o trabalho.
+
+%% =====================================================================
+\section{Fundamentação Teórica}
+\label{sec:fundamentos}
+
+\subsection{Internet das Coisas e MQTT}
+
+O MQTT é um protocolo de mensageria do tipo publicação/assinatura (\textit{publish/subscribe}) projetado para dispositivos com recursos limitados e redes de baixa largura de banda~\citep{mqtt5}. Os clientes não se comunicam diretamente: publicam mensagens em \textit{tópicos} hierárquicos em um intermediário (\textit{broker}), que as entrega aos clientes que assinaram aqueles tópicos. Três recursos do protocolo são centrais neste projeto: os níveis de qualidade de serviço (QoS), sendo que o QoS~1 garante a entrega ao menos uma vez; as mensagens \textit{retidas}, que fazem o broker guardar a última mensagem de cada tópico e entregá-la imediatamente a novos assinantes; e o \textit{Last Will and Testament}, uma mensagem registrada na conexão que o broker publica em nome do cliente caso ele desapareça sem se desconectar. O broker utilizado é o Eclipse Mosquitto~\citep{light2017mosquitto}.
+
+\subsection{Detecção veicular por magnetômetro}
+
+Veículos contêm grande quantidade de material ferromagnético e, por isso, distorcem localmente o campo magnético terrestre. Sensores magnetorresistivos anisotrópicos (AMR) de três eixos são capazes de medir essa perturbação e têm sido utilizados para detecção de veículos em vias e vagas~\citep{caruso1999vehicle,cheung2007traffic}. Comparado a câmeras e sensores ópticos, o magnetômetro é pouco sensível a iluminação, poeira e oclusão, e pode ser instalado sob o veículo. O HMC5883L é um magnetômetro AMR de três eixos com interface I\textsuperscript{2}C e ganho configurável~\citep{hmc5883l}.
+
+\subsection{Reconhecimento automático de placas}
+
+O reconhecimento automático de placas (ALPR) costuma ser dividido em detecção da placa na imagem e reconhecimento dos caracteres. Detectores de estágio único da família YOLO tratam a detecção como um problema de regressão de caixas delimitadoras em uma única passagem pela rede, o que os torna adequados a aplicações em tempo real~\citep{redmon2016yolo}, e já foram aplicados com sucesso a placas brasileiras~\citep{laroca2018alpr}. Para a leitura dos caracteres, sistemas de OCR como o PP-OCR, base do PaddleOCR, combinam detecção e reconhecimento de texto com modelos leves~\citep{du2020ppocr}. No Brasil coexistem o padrão antigo de placas (três letras e quatro algarismos, ex.: ABC1234) e o padrão Mercosul (ex.: ABC1D23), instituído pela Resolução CONTRAN nº~729/2018~\citep{contran729}.
+
+%% =====================================================================
+\section{Arquitetura do Sistema}
+\label{sec:arquitetura}
+
+O sistema é composto por frontend web, API, banco de dados, serviço de reconhecimento de placas, subsistema de controle de acesso e subsistema de detecção de vagas (Figura~\ref{fig:arquitetura}). A API, desenvolvida em FastAPI~\citep{fastapi}, é o núcleo de integração: recebe as imagens da portaria, coordena o reconhecimento, aplica as regras de negócio, mantém os saldos e eventos no PostgreSQL~\citep{postgresql} e fornece os dados consumidos pelo frontend. O broker MQTT e o banco de dados são executados em contêineres Docker.
+
+\begin{figure*}[!t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=10mm]
+  % Hardware
+  \node[bloco, minimum width=38mm] (acc) at (0,2.4)
+    {\textbf{Controle de acesso}\\HC-SR04 $\cdot$ ESP32-CAM $\cdot$ servo\\LEDs de estado};
+  \node[bloco, minimum width=38mm] (spot) at (0,-1.6)
+    {\textbf{Detecção de vagas}\\HMC5883L $\cdot$ ESP32\\LEDs por vaga};
+  % Backend
+  \node[bloco, minimum width=36mm] (api) at (9.6,2.4)
+    {\textbf{API FastAPI}\\regras de entrada/saída\\saldo, tarifa, notificações};
+  \node[bloco, minimum width=36mm] (ing) at (9.6,-1.6)
+    {\textbf{Ponte MQTT}\\(ingestor paho)};
+  \node[bloco, minimum width=30mm] (broker) at (4.8,-1.6)
+    {\textbf{Broker MQTT}\\Mosquitto 2 (Docker)};
+  \node[bloco, minimum width=40mm] (lpr) at (9.6,5.4)
+    {\textbf{Serviço de reconhecimento}\\YOLO $\rightarrow$ OpenCV $\rightarrow$ PaddleOCR};
+  \node[bloco, minimum width=32mm] (db) at (15.2,-1.6)
+    {\textbf{PostgreSQL 16}\\(Docker)};
+  \node[bloco, minimum width=32mm] (web) at (15.2,2.4)
+    {\textbf{Frontend React/TS}\\painel do operador\\app do cliente};
+  % Processo da API
+  \begin{scope}[on background layer]
+    \node[draw, dashed, rounded corners, inner sep=3.5mm, fit=(api)(ing),
+          label={[font=\scriptsize\sffamily]below:processo Uvicorn}] (proc) {};
+  \end{scope}
+  % Ligações
+  \draw[seta] ([yshift=2mm]acc.east) -- ([yshift=2mm]api.west)
+    node[rot, midway, above] {HTTP POST \texttt{/plates/recognize}\\(JPEG multipart, \texttt{X-Device-Id})};
+  \draw[seta] ([yshift=-2mm]api.west) -- ([yshift=-2mm]acc.east)
+    node[rot, midway, below] {decisão: 200 \{success, tipo, saldo\}\\ou 400/409 (cancela fechada)};
+  \draw[seta] ([xshift=-3mm]api.north) -- ([xshift=-3mm]lpr.south)
+    node[rot, midway, left] {imagem};
+  \draw[seta] ([xshift=3mm]lpr.south) -- ([xshift=3mm]api.north)
+    node[rot, midway, right] {placa, tempo};
+  \draw[seta] (spot) -- (broker)
+    node[rot, midway, above] {PUBLISH\\QoS 1, retido};
+  \draw[seta] (broker) -- (ing)
+    node[rot, midway, above] {SUBSCRIBE};
+  \draw[seta] (ing) -- (db)
+    node[rot, midway, above] {\texttt{update\_spot()}};
+  \draw[seta2] (api.south east) -- (db.north west)
+    node[rot, midway, above right=-1mm] {SQL\\(psycopg)};
+  \draw[seta2] (api) -- (web)
+    node[rot, midway, above] {REST/JSON}
+    node[rot, midway, below] {polling 2--4 s};
+\end{tikzpicture}}
+\caption{Arquitetura do sistema. Os dois subsistemas de hardware são independentes: o controle de acesso conversa com a API por HTTP, de forma bidirecional (imagem e decisão), enquanto a detecção de vagas publica via MQTT. O reconhecimento apenas identifica a placa; a decisão de abrir a cancela é da API.}
+\label{fig:arquitetura}
+\end{figure*}
+
+Os dois subsistemas de hardware têm responsabilidades distintas e não dependem um do outro. O controle de acesso estabelece uma comunicação bidirecional síncrona com a API: envia a imagem e aguarda a decisão. A detecção de vagas, por sua vez, é assíncrona e orientada a eventos, seguindo o fluxo ESP32~$\rightarrow$ broker MQTT~$\rightarrow$ ponte de comunicação~$\rightarrow$ PostgreSQL~$\rightarrow$ API~$\rightarrow$ frontend. Por decisão de projeto, o navegador nunca se conecta ao broker: o frontend consome exclusivamente a API REST, o que mantém as credenciais MQTT restritas ao backend.
+
+Uma consequência dessa separação é que o banco mantém os movimentos por placa e a ocupação das vagas em estruturas independentes: o sistema não associa uma placa a uma vaga específica, já que a câmera fica na portaria e os magnetômetros não identificam o veículo.
+
+%% =====================================================================
+\section{Subsistema de Controle de Acesso}
+\label{sec:acesso}
+
+\subsection{Hardware}
+
+O nó da portaria é baseado no módulo ESP32-CAM (AI-Thinker), que integra um ESP32 com PSRAM e uma câmera OV2640. O firmware foi desenvolvido em C com o ESP-IDF~v6.1~\citep{espidf}. Como a câmera ocupa a maior parte dos pinos, os periféricos foram ligados aos pinos normalmente reservados ao cartão SD, que não é utilizado (Tabela~\ref{tab:pinos}). O pino \textit{echo} do HC-SR04 opera em 5~V e é ligado ao ESP32 por um divisor resistivo (1~k$\Omega$/2~k$\Omega$), e o servomotor é alimentado por fonte de 5~V separada, com terra comum.
+
+\begin{table}[!ht]
+\caption{Ligações dos dois nós de hardware.}
+\centering
+\footnotesize
+\begin{tblr}{
+colspec={X[2,l] l X[3,l]},
+width=\linewidth,
+row{1}={bg=gray9, font=\bfseries},
+}
+\hline
+Componente & Pino & Observação\\
+\hline
+\SetCell[c=3]{l}{\textit{Controle de acesso (ESP32-CAM)}} & & \\
+Servo (sinal) & GPIO14 & PWM via LEDC (timer 2)\\
+HC-SR04 TRIG & GPIO15 & pulso de 10~$\mu$s\\
+HC-SR04 ECHO & GPIO13 & divisor de tensão (5~V$\rightarrow$3,3~V)\\
+LED vermelho & GPIO12 & resistor de 220~$\Omega$\\
+LED verde & GPIO2 & resistor de 220~$\Omega$\\
+Flash & GPIO4 & LED branco da placa\\
+\hline
+\SetCell[c=3]{l}{\textit{Detecção de vagas (ESP32)}} & & \\
+HMC5883L SDA & GPIO21 & I\textsuperscript{2}C, \textit{pull-up} interno\\
+HMC5883L SCL & GPIO22 & I\textsuperscript{2}C, \textit{pull-up} interno\\
+LED verde (vaga 1) & GPIO13 & resistor de 220~$\Omega$\\
+LED vermelho (vaga 1) & GPIO14 & resistor de 220~$\Omega$\\
+\hline
+\end{tblr}
+\label{tab:pinos}
+\end{table}
+
+\subsection{Detecção de presença}
+
+O HC-SR04 mede a distância pelo tempo de voo de um pulso ultrassônico. O firmware mede a largura $t_{\text{echo}}$ do pulso de retorno, em microssegundos, e converte para centímetros por
+\begin{equation}\label{eq:distancia}
+d = \frac{t_{\text{echo}}}{58},
+\end{equation}
+o que corresponde à velocidade do som de aproximadamente 343~m/s considerando ida e volta. Leituras sem eco em até 30~ms são descartadas. Para rejeitar leituras espúrias, cada nova amostra (uma a cada 60~ms) entra em uma janela deslizante de cinco valores, e utiliza-se a mediana $\tilde{d}$ dessa janela. A leitura bruta indica presença quando $2~\text{cm} < \tilde{d} < 60~\text{cm}$.
+
+Sobre essa leitura aplica-se um \textit{debounce} assimétrico: a presença só é confirmada após 800~ms contínuos indicando veículo, e a ausência, após 1{,}5~s contínuos indicando área livre. Assim, um objeto que passa rapidamente não dispara uma foto, e oscilações durante a passagem do veículo não fecham a cancela prematuramente.
+
+\subsection{Máquina de estados}
+
+O comportamento do nó é governado pela máquina de estados da Figura~\ref{fig:fsm-cancela}. No estado \texttt{IDLE}, a confirmação de presença inicia uma tentativa. Em \texttt{CAPTURING}, o firmware acende o flash, aguarda 150~ms para a autoexposição se ajustar, descarta dois quadros antigos do buffer e captura uma imagem SVGA ($800\times600$) em JPEG. Se a câmera estiver montada de lado, a imagem pode ser girada no próprio dispositivo antes do envio. A foto é enviada à API por HTTP \texttt{POST} em \texttt{multipart/form-data}, com o cabeçalho \texttt{X-Device-Id} identificando a câmera.
+
+\begin{figure}[!ht]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}
+  \node[estado] (idle) at (0,0) {\texttt{IDLE}};
+  \node[estado] (cap)  at (0,-2.2) {\texttt{CAPTURING}};
+  \node[estado] (den)  at (4.4,-2.2) {\texttt{DENIED}};
+  \node[estado] (open) at (0,-4.4) {\texttt{GATE\_OPEN}};
+  \draw[seta] (idle) -- (cap) node[rot, midway, right] {presença\\confirmada (800 ms)};
+  \draw[seta] (cap) -- (open) node[rot, midway, right] {\texttt{success: true}\\abre a cancela};
+  \draw[seta] ([yshift=1.5mm]cap.east) -- ([yshift=1.5mm]den.west)
+    node[rot, midway, above] {não lida, 400,\\409 ou erro};
+  \draw[seta] ([yshift=-1.5mm]den.west) -- ([yshift=-1.5mm]cap.east)
+    node[rot, midway, below] {tentativa $<3$\\após 3 s};
+  \draw[seta] (den.north) |- (idle.east)
+    node[rot, pos=0.25, right] {área\\livre};
+  \draw[seta] (open.west) -- ++(-0.7,0) |- (idle.west)
+    node[rot, pos=0.25, left] {livre há 2 s\\ou 60 s\\(fecha)};
+\end{tikzpicture}}
+\caption{Máquina de estados do nó de controle de acesso.}
+\label{fig:fsm-cancela}
+\end{figure}
+
+A resposta da API determina a ação seguinte (Tabela~\ref{tab:respostas}). Apenas uma resposta com \texttt{success: true} abre a cancela; qualquer outro resultado, inclusive falha de rede, mantém a cancela fechada (comportamento \textit{fail-safe}). Quando a placa não é lida, o dispositivo faz até três tentativas espaçadas de 3~s. No estado \texttt{DENIED}, o nó só rearma depois que o veículo deixa a área do sensor, o que evita disparos repetidos para o mesmo carro. Com a cancela aberta, ela é fechada 2~s após o veículo sair da frente do sensor ou, por segurança, após 60~s.
+
+\begin{table}[!ht]
+\caption{Resposta da API e ação correspondente no ESP32-CAM.}
+\centering
+\footnotesize
+\begin{tblr}{
+colspec={X[1.3,l] X[2,l] X[1.6,l]},
+width=\linewidth,
+row{1}={bg=gray9, font=\bfseries},
+}
+\hline
+Resposta & Condição & Ação\\
+\hline
+200, \texttt{success: true} & entrada registrada ou saída paga & LED verde, abre a cancela\\
+200, \texttt{success: false} & placa não detectada ou formato inválido & LED vermelho, nova foto (máx.~3)\\
+400 & saldo insuficiente na saída & LED vermelho, cancela fechada\\
+409 & saída sem entrada em aberto & cancela fechada\\
+outro / sem resposta & falha de rede ou servidor & cancela fechada\\
+\hline
+\end{tblr}
+\label{tab:respostas}
+\end{table}
+
+Como a API registra um evento a cada reconhecimento bem-sucedido, o reenvio automático da imagem só ocorre quando a conexão falha \textit{antes} de a foto ser transmitida por completo (até três tentativas com recuo linear), evitando eventos duplicados. O tempo limite de resposta é de 30~s, pois o primeiro reconhecimento após a inicialização da API inclui o carregamento dos modelos. Os LEDs informam o estado localmente: ambos acesos durante o processamento, verde para liberado, vermelho piscando para negado e ambos piscando quando não há Wi-Fi. O dispositivo também oferece uma página web local para visualizar a câmera, testar a cancela e ajustar, sem regravar o firmware, a URL do servidor, a rotação da imagem e a calibração do servo, valores que ficam salvos na memória não volátil (NVS).
+
+Os principais parâmetros do firmware estão resumidos na Tabela~\ref{tab:parametros}.
+
+\begin{table}[!ht]
+\caption{Parâmetros dos firmwares.}
+\centering
+\footnotesize
+\begin{tblr}{
+colspec={X[2.2,l] X[1,l]},
+width=\linewidth,
+row{1}={bg=gray9, font=\bfseries},
+}
+\hline
+Parâmetro & Valor\\
+\hline
+\SetCell[c=2]{l}{\textit{Controle de acesso (ESP32-CAM)}} & \\
+Limiar de presença & 60~cm\\
+Período de amostragem / janela da mediana & 60~ms / 5\\
+Confirmação de presença / de ausência & 800~ms / 1{,}5~s\\
+Tentativas por veículo / intervalo & 3 / 3~s\\
+Fechamento após passagem / limite & 2~s / 60~s\\
+Imagem & SVGA, JPEG q=10\\
+Tempo limite HTTP & 30~s\\
+\hline
+\SetCell[c=2]{l}{\textit{Detecção de vagas (ESP32)}} & \\
+Amostras da referência & 20\\
+Período de leitura & 500~ms\\
+Limiar para ocupar / para liberar & 0{,}040~G / 0{,}025~G\\
+Leituras consecutivas para trocar estado & 3\\
+\textit{Heartbeat} MQTT & 30~s\\
+Nova busca do sensor ausente & 5~s\\
+\hline
+\end{tblr}
+\label{tab:parametros}
+\end{table}
+
+%% =====================================================================
+\section{Reconhecimento de Placas}
+\label{sec:reconhecimento}
+
+O serviço de reconhecimento é um módulo Python importado pela API e executado em três etapas. Como o processamento é pesado, a API o executa em um \textit{pool} de threads, fora do laço de eventos, para não bloquear as requisições do painel.
+
+\paragraph{Detecção.} Um modelo YOLO, baseado na arquitetura YOLO26s do \textit{framework} Ultralytics~\citep{ultralytics} e treinado com aproximadamente 2000 imagens anotadas de placas veiculares, localiza a placa na imagem. A inferência usa limiar de confiança de 0{,}5 e é executada em GPU (CUDA) quando disponível, ou em CPU. A primeira caixa detectada é expandida em 3~pixels em cada direção para formar a região de interesse (ROI).
+
+\paragraph{Pré-processamento.} Com o OpenCV~\citep{bradski2000opencv}, a imagem é lida e recortada na ROI. O recorte é salvo com nome igual ao \textit{hash} SHA-256 da imagem, o que facilita a auditoria das leituras.
+
+\paragraph{Reconhecimento.} O PaddleOCR~\citep{du2020ppocr}, com correção de orientação de linhas de texto, lê os textos presentes no recorte. Cada texto candidato é convertido para maiúsculas, tem os caracteres não alfanuméricos removidos e é validado contra as expressões regulares dos dois padrões brasileiros:
+\begin{equation}\label{eq:regex}
+\begin{aligned}
+&\texttt{[A-Z]\{3\}[0-9]\{4\}} && \text{(antigo)},\\
+&\texttt{[A-Z]\{3\}[0-9][A-Z][0-9]\{2\}} && \text{(Mercosul)}.
+\end{aligned}
+\end{equation}
+O primeiro candidato válido é retornado, junto com o tempo total de processamento. Se nenhuma placa for detectada ou nenhum texto corresponder aos padrões, o serviço retorna \texttt{success: false} e a API devolve esse resultado ao dispositivo sem registrar evento.
+
+Essa divisão de responsabilidades é intencional: o serviço de visão computacional apenas \textit{identifica} a placa, enquanto a \textit{autorização} é uma decisão de negócio tomada pela API.
+
+%% =====================================================================
+\section{Regras de Negócio e Persistência}
+\label{sec:negocio}
+
+\subsection{Fluxos de entrada e saída}
+
+A Figura~\ref{fig:sequencia} mostra a sequência de mensagens de uma passagem pela portaria. Após o reconhecimento, a API garante que a placa exista na base, criando-a com saldo inicial zero caso seja a primeira leitura, e chama a rotina de registro de evento.
+
+\begin{figure*}[!t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize\sffamily]
+  \foreach \x/\n/\lbl in {0/s/{Veículo\\HC-SR04}, 3.6/c/ESP32-CAM, 7.6/a/API FastAPI, 11.6/r/Reconhecimento, 15.2/d/PostgreSQL} {
+    \node[bloco, minimum width=26mm] (\n) at (\x,0) {\lbl};
+    \draw[densely dashed, gray] (\n.south) -- (\x,-8.0);
+  }
+  \seqmsg{0}{3.6}{-1.0}{presença ($\tilde{d}<60$ cm por 800 ms)}
+  \draw[seta] (3.6,-1.6) -- ++(0.6,0) -- ++(0,-0.4) -- (3.6,-2.0);
+  \node[rot, anchor=west] at (4.3,-1.8) {flash + foto SVGA};
+  \seqmsg{3.6}{7.6}{-2.7}{POST \texttt{/plates/recognize} (JPEG, \texttt{X-Device-Id})}
+  \seqmsg{7.6}{11.6}{-3.4}{\texttt{process\_image()}}
+  \seqmsg{11.6}{7.6}{-4.1}{\{success, plate, tempo\} (YOLO$\rightarrow$OpenCV$\rightarrow$OCR)}
+  \seqmsg{7.6}{15.2}{-4.8}{trava consultiva + último movimento da placa}
+  \seqmsg{7.6}{15.2}{-5.5}{INSERT entrada \textbar{} saída + débito \textbar{} recusada; notificação}
+  \seqmsg{7.6}{3.6}{-6.3}{200 \{success, tipo, saldo\} \textbar{} 400 \textbar{} 409}
+  \draw[seta] (3.6,-6.9) -- ++(0.6,0) -- ++(0,-0.4) -- (3.6,-7.3);
+  \node[rot, anchor=west] at (4.3,-7.1) {abre a cancela (servo) se \texttt{success}};
+\end{tikzpicture}}
+\caption{Sequência de uma passagem pela portaria. O mesmo fluxo atende entrada e saída; a diferença está nas regras aplicadas pela API.}
+\label{fig:sequencia}
+\end{figure*}
+
+O sentido do movimento pode ser definido de três formas: explicitamente pelo parâmetro \texttt{tipo} da requisição; pelo identificador da câmera, quando ela está listada como câmera de entrada ou de saída na configuração; ou, na ausência de ambos, por alternância, tratando a leitura como saída se a placa estiver no pátio e como entrada caso contrário. As regras são:
+
+\begin{itemize}
+\item \textbf{Entrada:} exige uma placa válida. A API registra o movimento do tipo \texttt{entrada}, gera uma notificação para o cliente e autoriza a abertura. Uma nova leitura de entrada de um veículo que já está no pátio não gera novo evento.
+\item \textbf{Saída:} exige uma placa válida, uma sessão em aberto e saldo suficiente. A API calcula a tarifa pela permanência, debita o saldo, registra o movimento do tipo \texttt{saida} com valor e duração, notifica o cliente e autoriza a abertura.
+\item \textbf{Recusas:} placa ilegível ou inválida (\texttt{success: false}); saída sem entrada correspondente (HTTP~409); ou saldo insuficiente (HTTP~400). No último caso, a tentativa é registrada como movimento \texttt{recusada}, o cliente é notificado e a sessão permanece aberta.
+\end{itemize}
+
+A sessão de estacionamento não possui tabela própria: seu estado é derivado dos movimentos, e uma placa está no pátio quando seu movimento válido mais recente (\texttt{entrada} ou \texttt{saida}) é uma entrada. A tarifa $C$ para uma permanência de $h$ horas é proporcional ao tempo, com R\$~3{,}00 por hora nas três primeiras horas e R\$~1{,}00 por hora adicional:
+\begin{equation}\label{eq:tarifa}
+C(h) = 3{,}00\cdot\min(h,\,3) + 1{,}00\cdot\max(h-3,\,0).
+\end{equation}
+Por exemplo, uma permanência de 4~h30min custa $3\cdot 3 + 1\cdot 1{,}5 =$ R\$~10{,}50.
+
+Duas medidas protegem a consistência do registro. Leituras repetidas da mesma placa dentro de uma janela de 5~s são tratadas como duplicadas e não geram evento, o que absorve fotos múltiplas do mesmo veículo. Além disso, cada registro é feito em uma transação que obtém uma trava consultiva (\textit{advisory lock}) do PostgreSQL associada à placa, serializando leituras simultâneas; o débito é feito com uma atualização condicional (\texttt{saldo >= valor}), de modo que o saldo nunca fica negativo.
+
+\subsection{Modelo de dados}
+
+As tabelas, criadas automaticamente na inicialização da API, estão na Tabela~\ref{tab:dados}. A placa é a entidade central e se relaciona com movimentos, recargas e notificações. Câmeras e sensores não possuem tabela própria: o identificador da câmera é registrado em cada movimento, e a relação entre sensor e vaga existe apenas no hardware. A tabela de dispositivos guarda a disponibilidade das placas MQTT.
+
+\begin{table*}[!t]
+\caption{Tabelas do banco de dados PostgreSQL.}
+\centering
+\footnotesize
+\begin{tblr}{
+colspec={l X[3,l] X[2,l]},
+width=\textwidth,
+row{1}={bg=gray9, font=\bfseries},
+}
+\hline
+Tabela & Atributos principais & Papel\\
+\hline
+\texttt{placas} & \texttt{numero\_placa} (PK), \texttt{saldo} & veículo e saldo pré-pago\\
+\texttt{entradas} & \texttt{id}, \texttt{numero\_placa} (FK), \texttt{data}, \texttt{tipo} $\in$ \{entrada, saida, recusada\}, \texttt{valor}, \texttt{permanencia\_min}, \texttt{dispositivo}, \texttt{tempo\_ocr\_ms} & movimentos; a sessão é derivada deles\\
+\texttt{recargas} & \texttt{id}, \texttt{numero\_placa} (FK), \texttt{valor}, \texttt{metodo} $\in$ \{pix, cartao, manual\}, \texttt{data} & créditos (simulados)\\
+\texttt{notificacoes} & \texttt{id}, \texttt{numero\_placa} (FK), \texttt{tipo}, \texttt{titulo}, \texttt{mensagem}, \texttt{lida}, \texttt{data} & avisos ao cliente\\
+\texttt{vagas} & \texttt{id}, \texttt{ocupada} (pode ser nulo), \texttt{campo\_gauss}, \texttt{atualizado\_em}, \texttt{ultima\_leitura\_em} & estado e telemetria das vagas\\
+\texttt{dispositivos} & \texttt{serial}, \texttt{online}, \texttt{ultimo\_contato}, \texttt{atualizado\_em} & placas MQTT (\textit{online}/\textit{offline})\\
+\hline
+\end{tblr}
+\label{tab:dados}
+\end{table*}
+
+As notificações são geradas pelos eventos de entrada, cobrança na saída, saída recusada, recarga e saldo baixo (abaixo de R\$~10{,}00 por padrão). A recarga é simulada: a API apenas incrementa o saldo, registra a operação e gera uma notificação, sem integração com provedores de pagamento.
+
+%% =====================================================================
+\section{Subsistema de Detecção de Vagas}
+\label{sec:vagas}
+
+\subsection{Hardware e inicialização do sensor}
+
+Cada vaga é monitorada por um magnetômetro HMC5883L ligado a um ESP32 por I\textsuperscript{2}C (Tabela~\ref{tab:pinos}), com um par de LEDs verde/vermelho. O protótipo atual monitora uma vaga por placa, mas o firmware é organizado em torno de um vetor de estruturas de vaga e pode ser estendido. O sensor é configurado para média de 8 amostras a 15~Hz, ganho de $\pm$1{,}3~G (1090~LSB/G) e medição contínua.
+
+Nos módulos GY-87/GY-82 utilizados, o HMC5883L fica no barramento auxiliar de um MPU6050 e não responde no barramento principal após a energização. Por isso, antes de procurar o sensor, o firmware tira o MPU6050 do modo de baixo consumo e habilita seu modo \textit{bypass}, expondo o magnetômetro. Esse passo é repetido a cada tentativa de conexão, pois o MPU6050 perde a configuração quando é desenergizado.
+
+\subsection{Algoritmo de detecção}
+
+Quando o sensor é encontrado, o firmware calcula uma referência de vaga livre $\mathbf{B}_{\text{ref}}$ como a média de $N=20$ leituras (cerca de 1{,}5~s), já que o valor de base varia de chip para chip e com a posição de instalação. A cada 500~ms, uma nova leitura $\mathbf{B}=(B_x,B_y,B_z)$, convertida para Gauss dividindo o valor bruto pelo ganho, é comparada à referência pelo módulo da diferença nos três eixos:
+\begin{equation}\label{eq:campo}
+\begin{aligned}
+\Delta B &= \lVert \mathbf{B}-\mathbf{B}_{\text{ref}} \rVert
+= \sqrt{\Delta B_x^2 + \Delta B_y^2 + \Delta B_z^2},\\
+\mathbf{B}_{\text{ref}} &= \frac{1}{N}\sum_{i=1}^{N}\mathbf{B}_i .
+\end{aligned}
+\end{equation}
+
+A decisão usa histerese: uma leitura indica \textit{ocupada} quando $\Delta B > 0{,}040$~G, e uma vaga ocupada só volta a \textit{livre} quando $\Delta B < 0{,}025$~G. Entre os dois limiares, a leitura mantém o estado anterior. Além disso, o estado só muda após três leituras consecutivas discordantes (cerca de 1{,}5~s), o que evita oscilação dos LEDs e rajadas de mensagens MQTT. O valor de $\Delta B$ é enviado junto com o estado para fins de telemetria e calibração.
+
+O firmware não depende da presença do sensor para funcionar (Figura~\ref{fig:fsm-vaga}). No estado \texttt{SEM\_SENSOR}, os LEDs ficam apagados, a vaga é publicada com estado desconhecido e uma nova busca é feita a cada 5~s, registrando no log os endereços que respondem no barramento para diagnóstico. Qualquer falha de I\textsuperscript{2}C durante a medição leva a vaga de volta a esse estado, sem reiniciar o programa.
+
+\begin{figure}[!ht]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}
+  \node[estado] (sem) at (2.2,0) {\texttt{SEM\_SENSOR}\\{\scriptsize LEDs apagados}};
+  \node[estado] (liv) at (0,-3.0) {\textbf{livre}\\{\scriptsize LED verde}};
+  \node[estado] (ocu) at (4.4,-3.0) {\textbf{ocupada}\\{\scriptsize LED vermelho}};
+  \begin{scope}[on background layer]
+    \node[draw, dashed, rounded corners, inner sep=3mm, fit=(liv)(ocu),
+          label={[font=\scriptsize\sffamily]below:\texttt{MEDINDO}}] (med) {};
+  \end{scope}
+  \draw[seta] ([xshift=-8mm]sem.south) -- ([xshift=-8mm]sem.south |- med.north)
+    node[rot, midway, left] {sensor encontrado\\referência ($N=20$)};
+  \draw[seta, dashed] ([xshift=8mm]sem.south |- med.north) -- ([xshift=8mm]sem.south)
+    node[rot, midway, right] {falha de\\I\textsuperscript{2}C};
+  \draw[seta] ([yshift=1.5mm]liv.east) -- ([yshift=1.5mm]ocu.west)
+    node[rot, midway, above] {$\Delta B>0{,}040$ G (3$\times$)};
+  \draw[seta] ([yshift=-1.5mm]ocu.west) -- ([yshift=-1.5mm]liv.east)
+    node[rot, midway, below] {$\Delta B<0{,}025$ G (3$\times$)};
+\end{tikzpicture}}
+\caption{Estados de uma vaga no firmware de detecção, com histerese e filtragem por três leituras consecutivas.}
+\label{fig:fsm-vaga}
+\end{figure}
+
+\subsection{Comunicação MQTT}
+
+O ESP32 conecta-se ao Wi-Fi em modo estação e ao broker com usuário e senha próprios, em que o usuário MQTT é o número de série da placa. Os tópicos estão na Tabela~\ref{tab:mqtt}. O estado de cada vaga é publicado com QoS~1 e como mensagem retida: na mudança de estado, periodicamente a cada 30~s (\textit{heartbeat}) e a cada reconexão. A retenção permite que o backend, ao reiniciar, receba imediatamente o último estado conhecido de cada vaga. O tópico de \textit{status} usa o mecanismo de \textit{Last Will}: a placa publica \texttt{online} ao se conectar e o broker publica \texttt{offline} se ela perder energia ou rede, em até cerca de 1{,}5 vez o \textit{keepalive} de 30~s.
+
+\begin{table*}[!t]
+\caption{Tópicos MQTT (\texttt{<serial>} é o identificador e o usuário MQTT da placa).}
+\centering
+\footnotesize
+\begin{tblr}{
+colspec={l c c X[2,l] X[2,l]},
+width=\textwidth,
+row{1}={bg=gray9, font=\bfseries},
+}
+\hline
+Tópico & QoS & Retido & Payload & Quando\\
+\hline
+\texttt{estacionamento/<serial>/vaga/<n>} & 1 & sim & \texttt{\{\textquotedbl{}ocupada\textquotedbl{}: true, \textquotedbl{}campo\_gauss\textquotedbl{}: 0.142\}}; \texttt{null} em ambos sem sensor & mudança de estado, \textit{heartbeat} de 30~s e reconexão\\
+\texttt{estacionamento/<serial>/status} & 1 & sim & \texttt{online} / \texttt{offline} & \texttt{online} ao conectar; \texttt{offline} pelo broker (\textit{Last Will})\\
+\hline
+\end{tblr}
+\label{tab:mqtt}
+\end{table*}
+
+O broker Mosquitto não aceita conexões anônimas e aplica uma lista de controle de acesso (ACL): cada placa só pode publicar nos próprios tópicos, identificados pelo seu usuário, enquanto o usuário do backend pode ler e escrever em toda a hierarquia \texttt{estacionamento/\#}. A persistência do broker mantém as mensagens retidas e as sessões entre reinicializações. Os LEDs continuam funcionando mesmo sem Wi-Fi ou broker; nesse caso, ao reconectar, a placa envia apenas o estado atual.
+
+%% =====================================================================
+\section{Integração com a API e Interface Web}
+\label{sec:web}
+
+\subsection{Ponte MQTT}
+
+A ponte de comunicação é um cliente MQTT (biblioteca paho) iniciado junto com a API, em uma thread própria que reconecta automaticamente se o broker cair. Ela assina os tópicos \texttt{estacionamento/+/vaga/+} e \texttt{estacionamento/+/status} com QoS~1 e sessão persistente, para que o broker guarde as mensagens enquanto o backend estiver fora do ar. Cada mensagem de vaga é validada (número da vaga dentro do intervalo configurado e corpo JSON no formato esperado) e repassada à mesma função de atualização usada pelo \textit{endpoint} REST \texttt{PUT /spots/\{id\}}; mensagens inválidas são registradas e descartadas, sem derrubar a ponte.
+
+Dois carimbos de tempo distinguem informações diferentes: \texttt{atualizado\_em} muda apenas quando a ocupação muda e serve para calcular há quanto tempo a vaga está ocupada; \texttt{ultima\_leitura\_em} muda a cada mensagem e indica se o sensor está se comunicando. Como a placa reenvia o estado a cada 30~s, uma leitura com mais de cerca de 60~s indica dado desatualizado. O estado desconhecido (\texttt{ocupada} nulo) é exibido como ``sem sensor'', e nunca como vaga livre.
+
+\subsection{API REST}
+
+A Tabela~\ref{tab:endpoints} resume os \textit{endpoints}. A documentação interativa é gerada automaticamente pelo FastAPI no padrão OpenAPI.
+
+\begin{table*}[!t]
+\caption{Principais \textit{endpoints} da API.}
+\centering
+\footnotesize
+\begin{tblr}{
+colspec={l l l X[l]},
+width=\textwidth,
+row{1}={bg=gray9, font=\bfseries},
+}
+\hline
+Método & Rota & Consumidor & Descrição\\
+\hline
+POST & \texttt{/plates/recognize} & ESP32-CAM & recebe a imagem, reconhece a placa, aplica as regras e devolve a decisão\\
+GET & \texttt{/spots} & painel & estado e telemetria das vagas\\
+PUT & \texttt{/spots/\{id\}} & simulador / testes & atualiza uma vaga (mesma rotina da ponte MQTT)\\
+GET & \texttt{/devices} & painel & placas MQTT \textit{online}/\textit{offline} e último contato\\
+GET & \texttt{/events} & painel & últimos movimentos, filtráveis por tipo\\
+GET & \texttt{/stats/today} & painel & entradas, saídas, recusas, receita, permanência média e receita por hora\\
+GET/POST & \texttt{/plates} & painel / app & lista ou cadastra placas\\
+GET & \texttt{/plates/\{placa\}} & app & saldo, presença no pátio, horário de entrada e avisos não lidos\\
+POST & \texttt{/plates/\{placa\}/balance} & app & recarga simulada (Pix ou cartão)\\
+GET & \texttt{/plates/\{placa\}/history} & app & entradas, saídas, recusas e recargas\\
+GET/POST & \texttt{/plates/\{placa\}/notifications} & app & lista notificações e as marca como lidas\\
+GET & \texttt{/pricing}, \texttt{/health} & ambos & regras de tarifa e estado da API\\
+\hline
+\end{tblr}
+\label{tab:endpoints}
+\end{table*}
+
+\subsection{Frontend}
+
+O frontend é uma aplicação React com TypeScript, construída com Vite, dividida em duas áreas. O \textbf{painel do operador} apresenta a visão geral da ocupação, os indicadores do dia (entradas, saídas, receita e permanência média), o estado das vagas, a atividade da portaria, o histórico de movimentações com o dispositivo de origem de cada leitura e a lista de clientes e saldos. Uma página de dispositivos funciona como simulador, permitindo alterar o estado das vagas e enviar fotos ao mesmo \textit{endpoint} usado pelo ESP32-CAM. O \textbf{app do cliente} é acessado apenas com a placa, sem senha, e permite consultar saldo, sessão em andamento, extrato e notificações, além de realizar recargas simuladas.
+
+Como não há canal de envio do servidor para o navegador, as telas são atualizadas por \textit{polling}, com intervalos de 2~s no painel principal e de 3 a 4~s nas demais telas; a consulta é pausada quando a aba do navegador está oculta. Novas notificações aparecem como avisos flutuantes no app do cliente.
+
+%% =====================================================================
+\section{Validação e Limitações}
+\label{sec:validacao}
+
+\subsection{Procedimentos de validação}
+
+Como os componentes foram desenvolvidos em paralelo, cada um possui um modo de teste isolado, o que permitiu validar as integrações de forma incremental:
+
+\begin{itemize}
+\item \textbf{Controle de acesso sem servidor real:} um servidor simulado imita o contrato de \texttt{/plates/recognize} em quatro modos (placa reconhecida, não reconhecida, estacionamento lotado e OCR real), com saldo configurável. Com ele foram exercitados os fluxos de entrada, saída paga, placa não lida (três tentativas), saldo insuficiente e servidor indisponível, este último terminando com a cancela fechada.
+\item \textbf{Controle de acesso sem sensor:} comandos pelo monitor serial simulam a chegada e a saída do veículo, acionam a cancela, calibram o servo e medem a distância, permitindo testar a máquina de estados antes da instalação do HC-SR04. Para o enquadramento da câmera, foram usadas placas de teste impressas.
+\item \textbf{Reconhecimento:} o \textit{pipeline} pode ser executado por linha de comando sobre imagens de teste, completo ou apenas a etapa de OCR sobre recortes.
+\item \textbf{Detecção de vagas sem sensor:} graças ao estado \texttt{SEM\_SENSOR}, Wi-Fi, MQTT, backend e painel puderam ser testados apenas com a placa. Mensagens também podem ser publicadas manualmente no broker com as credenciais de uma placa, e todo o tráfego pode ser observado assinando \texttt{estacionamento/\#}.
+\item \textbf{Backend e frontend sem hardware:} um \textit{script} popula a base com placas, recargas, movimentos e notificações fictícios e pode simular os sensores das vagas; o simulador do painel substitui os dois subsistemas de hardware.
+\end{itemize}
+
+\subsection{Limitações}
+
+Por se tratar de um protótipo, algumas simplificações foram adotadas conscientemente:
+
+\begin{itemize}
+\item A comunicação MQTT e HTTP ocorre sem TLS, adequada apenas a uma rede local, e as credenciais ficam gravadas no firmware. Não há autenticação do operador, e o app do cliente identifica o usuário apenas pela placa.
+\item A referência magnética não é salva: é recalculada a cada inicialização ou reconexão do sensor, e precisa ser obtida com a vaga livre. Limiares baixos aumentam o alcance da detecção, mas também a sensibilidade a ruído e a objetos metálicos próximos, e o valor ideal depende da posição de instalação.
+\item Não há armazenamento local de eventos na placa de vagas: mudanças ocorridas sem conexão não são enviadas individualmente; ao reconectar, apenas o estado atual é publicado.
+\item O nó da portaria não aceita a cancela aberta por falha de comunicação: sem resposta da API, o veículo não passa, o que exige intervenção manual nessa situação.
+\item O sistema não associa veículos a vagas, e a recarga é simulada, sem integração com meios de pagamento.
+\item Até a escrita deste relatório, restavam pendentes o teste ponta a ponta do ESP32-CAM com a API real e o PostgreSQL, a calibração do servo na maquete e o ajuste do limiar de presença e do foco da câmera com o sensor definitivo.
+\end{itemize}
+
+%% =====================================================================
+\section{Conclusão}
+\label{sec:conclusao}
+
+Este trabalho apresentou o \textit{Smart Parking System}, um protótipo de estacionamento inteligente que automatiza o controle de acesso, a cobrança e o monitoramento de vagas. O sistema combina dois subsistemas de hardware independentes: um nó de portaria com ESP32-CAM, sensor ultrassônico e servomotor, que se comunica de forma síncrona com a API para obter a decisão de abertura da cancela; e um nó de vagas com ESP32 e magnetômetro HMC5883L, que publica a ocupação via MQTT. A API FastAPI centraliza as regras de negócio e integra o serviço de reconhecimento baseado em YOLO, OpenCV e PaddleOCR, o PostgreSQL e as interfaces web do operador e do cliente.
+
+Entre as decisões de projeto, destacam-se a separação entre reconhecimento e autorização, o comportamento \textit{fail-safe} da cancela, o uso de filtragem por mediana, histerese e contagem de leituras para tornar as detecções robustas, e o uso de mensagens retidas, \textit{Last Will} e ACL no MQTT para obter confiabilidade e isolamento entre dispositivos com baixo custo de implementação.
+
+Como trabalhos futuros, propõem-se: salvar a calibração magnética na memória não volátil e permitir recalibração remota via MQTT; adotar TLS na comunicação; autenticar operadores e clientes; associar leituras de vagas a veículos; adicionar \textit{buffer} local de eventos nos dispositivos; avaliar quantitativamente a acurácia do reconhecimento e da detecção em condições reais; e integrar um meio de pagamento real.
+
+
+\begin{declarations}
+
+\begin{contributions}
+% ESTA DECLARAÇÃO É OBRIGATÓRIA. Taxonomia CRediT (https://credit.niso.org/).
+TI desenvolveu a integração MQTT (broker, ACL e ponte de comunicação) e contribuiu com a API, o firmware de vagas e o frontend.
+TR desenvolveu o serviço de reconhecimento de placas.
+GE desenvolveu o firmware e o hardware do subsistema de detecção de vagas.
+RJ desenvolveu o firmware e o hardware do subsistema de controle de acesso.
+JE desenvolveu a API e contribuiu com o serviço de reconhecimento de placas.
+CE desenvolveu o frontend e contribuiu com a API.
+Todos os autores leram e aprovaram o manuscrito final.
+\end{contributions}
+
+\begin{interests}
+Os autores declaram que não têm nenhum conflito de interesses.
+\end{interests}
+
+\begin{materials}
+O código-fonte, os firmwares, os diagramas de ligação e os demais materiais criados e/ou usados neste trabalho estão disponíveis em \url{https://github.com/devthiagoribeiro/smart-parking-system}.
+\end{materials}
+
+\begin{aitools}
+Os autores utilizaram o assistente Claude (modelo Claude Opus 5.5, Anthropic), por meio do Claude Code, para auxiliar na redação e na estruturação deste relatório a partir do código-fonte do projeto, incluindo textos, tabelas e diagramas. Todo o conteúdo foi revisado pelos autores, que assumem total responsabilidade por ele.
+\end{aitools}
+
+\end{declarations}
+
+\bibliographystyle{apalike-sol}
+\bibliography{refs}
+
+\end{document}
