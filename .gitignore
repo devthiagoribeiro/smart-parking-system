@@ -2,12 +2,15 @@
 venv/
 backend/api/venv-py312/
 .env
+mosquitto/config/passwd
 __pycache__/
 *.pyc
-# ESP-IDF (sdkconfig guarda a senha do Wi-Fi)
-hardware/**/build/
-hardware/**/managed_components/
-hardware/**/sdkconfig
-hardware/**/sdkconfig.old
+.vscode
+
+# ESP32-CAM da entrada (ESP-IDF). O sdkconfig dela guarda a senha do Wi-Fi.
+# (o hardware/parkSensor mantém o sdkconfig versionado, por isso a regra é só desta pasta)
+hardware/esp32-cam-gate/build/
+hardware/esp32-cam-gate/managed_components/
+hardware/esp32-cam-gate/sdkconfig
+hardware/esp32-cam-gate/sdkconfig.old
 hardware/esp32-cam-gate/tools/captures/
-hardware/**/.vscode/
