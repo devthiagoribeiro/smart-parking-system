@@ -2,6 +2,7 @@
 venv/
 backend/api/venv-py312/
 .env
+mosquitto/config/passwd
 __pycache__/
 *.pyc
 .vscode

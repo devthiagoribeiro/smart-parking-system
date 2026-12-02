@@ -33,6 +33,14 @@ Abra <http://localhost:5173>.
 
 Para gerar a versão de produção: `npm run build` (saída em `dist/`).
 
+## Estado das vagas (vindo da ESP32)
+
+A ESP32 publica o estado das vagas via MQTT. O backend recebe e o site só
+consome HTTP: `GET /spots` (estado das vagas) e `GET /devices` (placa
+online/offline). O formato dos campos, o significado de `ocupada: null`
+("sem sensor", mostrar como "–") e o critério de dado desatualizado estão em
+[`backend/api/README.md`, seção "Spot status contract"](../backend/api/README.md#spot-status-contract-for-the-frontend).
+
 ## Testar sem o hardware
 
 Em **Painel → Dispositivos**:

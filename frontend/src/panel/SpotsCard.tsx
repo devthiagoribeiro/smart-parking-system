@@ -5,7 +5,7 @@ import type { Spot } from '../lib/types';
 import shared from './panel.module.css';
 import styles from './overview.module.css';
 
-/** Limite de variação do campo usado pelo firmware (hardware/main/main.c). */
+/** Limite de variação do campo usado pelo firmware (hardware/parkSensor/main/main.c). */
 export const LIMIT_GAUSS = 0.08;
 const HISTORY_POINTS = 60;
 
@@ -69,7 +69,14 @@ function SpotView({ spot, history, now }: { spot: Spot; history: number[]; now: 
 
   return (
     <div className={styles.spotCol}>
-      {spot.ocupada ? (
+      {spot.ocupada === null ? (
+        <div className={`${styles.stall} ${styles.stallUnknown}`} aria-label={`Vaga ${number} sem sensor`}>
+          <span className={styles.stallTag}>VAGA {number}</span>
+          <span className={styles.stallNumber}>–</span>
+          <span className={styles.stallLabel}>SEM SENSOR</span>
+          <span className={styles.stallSince}>a placa não encontra o sensor desta vaga</span>
+        </div>
+      ) : spot.ocupada ? (
         <div className={`${styles.stall} ${styles.stallBusy}`} aria-label={`Vaga ${number} ocupada`}>
           <span className={styles.stallTag}>VAGA {number}</span>
           <span className={styles.stallState}>OCUPADA</span>
@@ -97,7 +104,7 @@ function SpotView({ spot, history, now }: { spot: Spot; history: number[]; now: 
         </div>
         {history.length > 0 ? (
           <>
-            <Sparkline values={history} busy={spot.ocupada} spotId={spot.id} />
+            <Sparkline values={history} busy={spot.ocupada === true} spotId={spot.id} />
             <div className={styles.sensorAxis}>
               <span>histórico</span>
               <span>limite {String(LIMIT_GAUSS).replace('.', ',')} G</span>

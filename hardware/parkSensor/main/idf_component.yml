@@ -1,0 +1,6 @@
+## Componentes baixados pelo Component Manager do ESP-IDF.
+## No ESP-IDF 6.x o cliente MQTT saiu do SDK e virou componente gerenciado.
+dependencies:
+  espressif/mqtt: "^1.0.0"
+  idf:
+    version: ">=6.0"

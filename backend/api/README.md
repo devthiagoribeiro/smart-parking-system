@@ -171,24 +171,148 @@ The recognize response now also includes `duplicada`, `valor_cobrado` and
 | `GET` | `/stats/today` | Dashboard indicators and revenue per hour |
 | `GET` | `/spots` | Parking spot states |
 | `PUT` | `/spots/{id}` | Update a spot: `{"ocupada": true, "campo_gauss": 0.21}` |
+| `GET` | `/devices` | MQTT boards: `online` (Last Will) and `ultimo_contato` |
+
+### Spot status contract (for the frontend)
+
+The site only talks HTTP to this API; it never connects to MQTT. There is no
+push channel: poll `GET /spots` (the dashboard does it every few seconds).
+
+`GET /spots`
+
+```json
+[
+  {
+    "id": 1,
+    "ocupada": true,
+    "campo_gauss": 0.214,
+    "atualizado_em": "2026-12-01T02:10:05.081066+00:00",
+    "ultima_leitura_em": "2026-12-01T02:21:35.083132+00:00"
+  },
+  {
+    "id": 2,
+    "ocupada": null,
+    "campo_gauss": null,
+    "atualizado_em": "2026-12-01T02:10:05.133475+00:00",
+    "ultima_leitura_em": "2026-12-01T02:21:35.090211+00:00"
+  }
+]
+```
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `id` | int | Spot number, `1..SPOT_COUNT` (2 today) |
+| `ocupada` | `true` / `false` / `null` | Occupied / free / **unknown**: the board does not find that spot's sensor. Show `null` as "–", never as free |
+| `campo_gauss` | float or `null` | Magnetic field variation in Gauss, `√(ΔX² + ΔY²)`. Informative only (charts): the decision is `ocupada`, made by the firmware with a 0.08 G limit per axis. `null` without a sensor |
+| `atualizado_em` | datetime | Last time `ocupada` **changed**. Use it for "occupied for X min" |
+| `ultima_leitura_em` | datetime or `null` | Last message received for this spot. The board resends every 30 s, so if it is older than ~60 s the data is stale (board offline). `null` = never received |
+
+`GET /devices`
+
+```json
+[
+  {
+    "serial": "esp32-vagas-01",
+    "online": true,
+    "ultimo_contato": "2026-12-01T02:21:35.083132+00:00",
+    "atualizado_em": "2026-12-01T02:21:35.083132+00:00"
+  }
+]
+```
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `serial` | string | Board id (its MQTT user) |
+| `online` | bool | `false` when the broker published the board's Last Will (power/network lost; takes up to ~45 s) |
+| `ultimo_contato` | datetime or `null` | Last message from the board. Advances every ~30 s while it is alive |
+| `atualizado_em` | datetime | Last time this row changed |
+
+All datetimes are ISO 8601 **in UTC** with an explicit offset (`+00:00`);
+convert to local time in the browser (`new Date(value)` already does it).
+The list is empty until the board connects for the first time.
 
 ### Parking spot integration (MQTT)
 
-The spot sensors are not wired to the API by the firmware yet. Whoever
-implements the MQTT bridge only needs to call, for each reading or state
-change:
-
-```powershell
-curl.exe -X PUT "http://127.0.0.1:8000/spots/1" `
-  -H "Content-Type: application/json" `
-  -d '{\"ocupada\":true,\"campo_gauss\":0.214}'
+```
+ESP32 ──MQTT 1883──► Mosquitto 2 (Docker) ──► mqtt_ingestor.py ──► vagas table ──► GET /spots
 ```
 
+The browser never talks MQTT. The ESP32 publishes to the Mosquitto broker and
+[`mqtt_ingestor.py`](mqtt_ingestor.py) (started with the API) subscribes and
+calls `update_spot()`, the same function behind `PUT /spots/{id}`.
+
+| Topic | QoS | Retained | Payload |
+|-------|-----|----------|---------|
+| `estacionamento/<serial>/vaga/<n>` | 1 | yes | `{"ocupada": true, "campo_gauss": 0.142}`, or `{"ocupada": null, "campo_gauss": null}` when the board has no sensor on that spot |
+| `estacionamento/<serial>/status` | 1 | yes | `online` / `offline` (Last Will) |
+
+`<serial>` is the board id and also its MQTT user. The board publishes on state
+change, every 30 s (heartbeat) and on reconnect. `<n>` must be between 1 and
+`SPOT_COUNT`; invalid messages are logged and ignored. The broker ACL
+([`mosquitto/config/acl`](../../mosquitto/config/acl)) only lets each board
+write to its own topics.
+
+`ocupada` is required but may be `null` (unknown: the board does not find the
+sensor). It is stored as NULL in `vagas.ocupada` and the dashboard shows the
+spot as "– SEM SENSOR". The same applies to `PUT /spots/{id}`.
 `campo_gauss` (the |Δ field| measured by the HMC5883L) is optional and feeds
 the chart on the dashboard. `atualizado_em` only changes when the state
-changes; `ultima_leitura_em` changes on every call and tells the dashboard
-whether the sensor is online. The number of spots comes from `SPOT_COUNT`
-(default `2`, as in `hardware/main/main.c`).
+changes; `ultima_leitura_em` changes on every message and tells the dashboard
+whether the sensor is online.
+
+#### Set up the broker (once)
+
+The password file is not versioned. From the repository root, create the
+backend user (`plataforma`) and one user per board (the board serial):
+
+```powershell
+docker compose run --rm --user mosquitto mosquitto mosquitto_passwd -c -b /mosquitto/config/passwd plataforma <backend-password>
+docker compose run --rm --user mosquitto mosquitto mosquitto_passwd -b /mosquitto/config/passwd esp32-vagas-01 <board-password>
+docker compose up -d mosquitto
+docker compose logs mosquitto
+```
+
+(`-c` creates the file; omit it for the next users.) `--user mosquitto` matters:
+without it the file is created by root with mode 0600, the broker (which runs
+as `mosquitto`) cannot read it and keeps restarting with
+`Unable to open pwfile`. To fix a file created that way:
+
+```powershell
+docker compose run --rm --entrypoint sh mosquitto -c "chown mosquitto:mosquitto /mosquitto/config/passwd"
+docker compose restart mosquitto
+``` Allow inbound TCP 1883 in
+the Windows Firewall so the ESP32 on the Wi-Fi can reach the broker. Board
+credentials go in `hardware/parkSensor/main/credentials.h`
+(see [`hardware/parkSensor/docs/FIRMWARE.md`](../../hardware/parkSensor/docs/FIRMWARE.md)).
+
+#### Start the API with MQTT
+
+```powershell
+$env:MQTT_HOST="localhost"
+$env:MQTT_PASSWORD="<backend-password>"
+```
+
+Then start Uvicorn as usual. The log shows
+`INFO:     [mqtt] Conectado ao broker localhost:1883`, and then one line per
+board status change (`[mqtt] Placa esp32-vagas-01: online`).
+Without `MQTT_HOST` the ingestor stays off and `PUT /spots/{id}` still works.
+
+#### Test without the board
+
+```powershell
+docker compose exec mosquitto mosquitto_pub -u esp32-vagas-01 -P <board-password> `
+  -t estacionamento/esp32-vagas-01/vaga/1 -r -q 1 -m '{\"ocupada\":true,\"campo_gauss\":0.15}'
+docker compose exec mosquitto mosquitto_pub -u esp32-vagas-01 -P <board-password> `
+  -t estacionamento/esp32-vagas-01/status -r -q 1 -m online
+curl.exe http://127.0.0.1:8000/spots
+curl.exe http://127.0.0.1:8000/devices
+```
+
+Watch everything that goes through the broker:
+
+```powershell
+docker compose exec mosquitto mosquitto_sub -u plataforma -P <backend-password> -t "estacionamento/#" -v
+```
 
 ### Environment variables
 
@@ -202,6 +326,10 @@ whether the sensor is online. The number of spots comes from `SPOT_COUNT`
 | `DUPLICATE_READ_SECONDS` | `5` | Window to ignore repeated reads |
 | `ENTRY_DEVICE_IDS` / `EXIT_DEVICE_IDS` | empty | Comma-separated camera ids per direction |
 | `APP_TIMEZONE` | `America/Sao_Paulo` | Time zone for daily statistics |
+| `MQTT_HOST` | empty (ingestor off) | Mosquitto host, e.g. `localhost` |
+| `MQTT_PORT` | `1883` | Mosquitto port |
+| `MQTT_USER` / `MQTT_PASSWORD` | `plataforma` / empty | Backend MQTT credentials |
+| `MQTT_APP` | `estacionamento` | First level of the MQTT topics |
 
 To let the frontend on another device reach the API, start Uvicorn with
 `--host 0.0.0.0` and add that origin to `CORS_ORIGINS`.
