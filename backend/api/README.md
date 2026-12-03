@@ -201,9 +201,9 @@ push channel: poll `GET /spots` (the dashboard does it every few seconds).
 
 | Field | Type | Meaning |
 |-------|------|---------|
-| `id` | int | Spot number, `1..SPOT_COUNT` (2 today) |
+| `id` | int | Spot number, `1..SPOT_COUNT` (1 today) |
 | `ocupada` | `true` / `false` / `null` | Occupied / free / **unknown**: the board does not find that spot's sensor. Show `null` as "–", never as free |
-| `campo_gauss` | float or `null` | Magnetic field variation in Gauss, `√(ΔX² + ΔY²)`. Informative only (charts): the decision is `ocupada`, made by the firmware with a 0.08 G limit per axis. `null` without a sensor |
+| `campo_gauss` | float or `null` | Magnetic field variation in Gauss, `√(ΔX² + ΔY² + ΔZ²)` relative to the free-spot reference. Informative only (charts): the decision is `ocupada`, made by the firmware with hysteresis (occupied above 0.040 G, free again below 0.025 G, 3 consecutive readings). `null` without a sensor |
 | `atualizado_em` | datetime | Last time `ocupada` **changed**. Use it for "occupied for X min" |
 | `ultima_leitura_em` | datetime or `null` | Last message received for this spot. The board resends every 30 s, so if it is older than ~60 s the data is stale (board offline). `null` = never received |
 
@@ -320,7 +320,7 @@ docker compose exec mosquitto mosquitto_sub -u plataforma -P <backend-password> 
 |----------|---------|---------|
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:15432/smart_parking` | Database |
 | `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Frontend origins |
-| `SPOT_COUNT` | `2` | Number of monitored spots |
+| `SPOT_COUNT` | `1` | Number of monitored spots (extra rows are removed on startup) |
 | `RECOGNIZED_PLATE_INITIAL_BALANCE` | `0` | Balance of a plate first seen by the camera |
 | `LOW_BALANCE_THRESHOLD` | `10` | Below this the customer gets a low-balance notice |
 | `DUPLICATE_READ_SECONDS` | `5` | Window to ignore repeated reads |

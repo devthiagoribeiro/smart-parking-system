@@ -15,7 +15,7 @@ RECOGNIZED_PLATE_INITIAL_BALANCE = float(
     os.getenv("RECOGNIZED_PLATE_INITIAL_BALANCE", "0")
 )
 # Quantidade de vagas monitoradas pelo firmware (hardware/parkSensor/main/main.c).
-SPOT_COUNT = int(os.getenv("SPOT_COUNT", "2"))
+SPOT_COUNT = int(os.getenv("SPOT_COUNT", "1"))
 # Abaixo desse saldo o cliente recebe a notificação de saldo baixo.
 LOW_BALANCE_THRESHOLD = float(os.getenv("LOW_BALANCE_THRESHOLD", "10"))
 # Uma leitura da mesma placa dentro dessa janela é tratada como repetida.
@@ -165,6 +165,9 @@ def init_db():
                 """,
                 (SPOT_COUNT,),
             )
+            # Se SPOT_COUNT diminuiu, remove as vagas que deixaram de existir
+            # (senão o painel continua mostrando a vaga antiga).
+            cursor.execute("DELETE FROM vagas WHERE id > %s", (SPOT_COUNT,))
             # NULL = estado desconhecido (sensor da vaga não responde).
             # Bancos criados antes disso tinham NOT NULL.
             cursor.execute("ALTER TABLE vagas ALTER COLUMN ocupada DROP NOT NULL")
