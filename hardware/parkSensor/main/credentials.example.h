@@ -6,7 +6,7 @@
 
 /* Rede Wi-Fi (2,4 GHz) */
 #define WIFI_SSID   "Raimundo's Galaxy S21 FE 5G"
-#define WIFI_SENHA  "12345678"
+#define WIFI_SENHA  "SUA-SENHA"
 
 /* Broker Mosquitto: IP do PC que roda o docker compose, na mesma rede */
 #define MQTT_URI    "mqtt://192.168.0.10:1883"
